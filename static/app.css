@@ -65,6 +65,7 @@ code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; fo
 .sr-toc-l3 a { padding-left: 18px; font-size: 13px; }
 .sr-toc .sr-tag { margin: 0; }
 .sr-toc li.sr-toc-todo { background: var(--todo-bg); border-radius: 6px; padding-right: 2px; margin-left: -6px; }
+.sr-toc-todo .sr-toc-n { display: none; } /* no room for both, and the header counts answers */
 .sr-tag.sr-todo { background: transparent; color: var(--todo); white-space: nowrap; }
 .sr-toc li.sr-toc-todo a { margin-left: 0; color: var(--fg); font-weight: 700; }
 .sr-toc li.sr-toc-new a, .sr-toc li.sr-toc-changed a { color: var(--fg); font-weight: 600; }

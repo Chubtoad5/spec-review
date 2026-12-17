@@ -29,7 +29,7 @@ the edit.
 | `static/app.css` | Styles, light and dark. |
 | `systemd/spec-review.service` | User service, with CPU and memory limits. |
 | `skills/spec-review/SKILL.md` | Tells the agent when and how to use the tool. |
-| `examples/nightly-backup-plan.md` | A sample document that uses every feature. |
+| `examples/nightly-backup-plan.md` | A sample document to try it with. |
 | `tests/` | Tests for review state, questions, the commands, the pages and the host check. |
 
 The CLI and the server don't talk to each other. Both read and write the same files through `store.py`, so the CLI

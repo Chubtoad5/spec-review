@@ -1,6 +1,6 @@
 # Changelog — spec-review
 
-## v0.2.0 — unreleased — Answer options, an agent skill, and projects without specs
+## v0.2.0 — 2026-12-17 — Answer options, an agent skill, and projects without specs
 
 ### Added
 - **Questions can offer options.** List them under the question as `( )` and `(x)` items, where `(x)` is the proposed
@@ -35,7 +35,9 @@
 - **A late reply from the server could undo a click.** Selecting an answer and quickly clearing it could leave it
   showing as selected, although it was saved as cleared. Edits are now sent one at a time.
 
-## v0.1.0 — unreleased — First shared version
+## v0.1.0 — 2026-12-17 — First shared version
+
+Never released on its own: v0.2.0 is the first public release.
 
 The tool had been in daily use on one machine since 2026-10-30. This version separates it from that
 machine's private review records. The review page and the CLI commands are the same. What differs:

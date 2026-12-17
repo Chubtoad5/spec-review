@@ -1,5 +1,7 @@
 # spec-review
 
+![A plan open for review, with answers, a note and the list of sections](docs/screenshot.png)
+
 Review the plans, specs and other Markdown files your coding agent writes in a browser, and let the agent read your
 review back.
 
@@ -17,8 +19,9 @@ On the page you can:
 - tick task checkboxes;
 - pick a verdict, write overall feedback and **Submit**.
 
-Everything saves as you type, and you are told about unanswered questions before you submit. The index page lists every registered doc with its status and review history, and
-shows what is waiting on you and what is waiting on the agent.
+Everything saves as you type, and you are told about unanswered questions before you submit. The index page lists
+every registered doc with its status and review history, and shows what is waiting on you and what is waiting on the
+agent.
 
 It is a small Python server with plain JavaScript and CSS. There is no database and no build step.
 [docs/how-it-works.md](docs/how-it-works.md) covers the code, the stored data and how it was built.
@@ -28,7 +31,7 @@ It is a small Python server with plain JavaScript and CSS. There is no database 
 You need Linux, Python 3.10 or newer with pip, and git if you want review history. The systemd step is optional.
 
 ```sh
-git clone <this repo> ~/spec-review
+git clone https://github.com/Chubtoad5/spec-review.git ~/spec-review
 cd ~/spec-review
 python3 -m pip install --target vendor -r requirements.txt    # no virtualenv needed
 mkdir -p ~/.local/bin
@@ -47,7 +50,7 @@ systemctl --user enable --now spec-review
 loginctl enable-linger "$USER"        # keeps it running after you log out
 ```
 
-Then open <http://localhost:8770/>. To see a page with everything on it, register the example:
+Then open <http://localhost:8770/>. To see a page with a bit of everything on it, register the example:
 
 ```sh
 spec-review link examples/nightly-backup-plan.md
@@ -118,15 +121,13 @@ To offer options, list them below it and mark the one you propose with `(x)`:
 - [ ] **Q2: How long do we keep copies?**
   - (x) 14 daily and 8 weekly
   - ( ) 7 daily
-- [x] **Q3: Time of day.** Run at 02:00.
 ```
 
-Q1 gets Agree, Disagree and Not sure. Q2 gets its two options, None of these and Not sure. Q3 is ticked, so it
-counts as already decided and needs no answer.
+Q1 gets Agree, Disagree and Not sure. Q2 gets its two options, None of these and Not sure.
 
-In the next round, the contents list and the text mark what is new or changed in the plan itself since your last review, and unanswered questions are marked
-"need answers". The skill tells
-the agent to give each round its own questions section and to move answered questions to a "Decisions" section.
+In the next round, the page marks what is new or changed in the document since your last review. A section with
+unanswered questions says "need answers". The skill tells the agent to give each round its own questions section and
+to move answered questions to a "Decisions" section.
 
 ## Settings
 
@@ -141,8 +142,7 @@ the agent to give each round its own questions section and to move answered ques
 ## Security
 
 **There is no login.** Anyone who can reach the port can read every registered doc and change its review. Your agent
-acts on those reviews, so they could also give it instructions. The
-default address keeps it on your own machine. Before you open it to a network, be sure you trust everyone on it, or
+acts on those reviews, so they could also give it instructions. The default address keeps it on your own machine. Before you open it to a network, be sure you trust everyone on it, or
 put it behind a reverse proxy that handles login. Don't register a file that contains secrets.
 
 What it does do:
