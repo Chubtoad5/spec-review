@@ -1,5 +1,24 @@
 # Changelog — spec-review
 
+## v0.3.0 — 2026-12-17 — Project tiles
+
+### Added
+- **A tile for each project on the index,** below the two waiting lists. It shows how many specs, plans and
+  other docs the project has, how many are draft, approved, in progress or done, and how many are waiting on you. The
+  first tile adds up all projects.
+- **Click a tile to see only that project.** The lists and the table below both follow it. Click it again, or click
+  "All projects", to see everything. The address keeps the choice, so you can bookmark a project.
+
+### Changed
+- **Done is purple**, so it stands apart from approved, which stays green.
+
+### Fixed
+- **`archive` works without git.** On a machine where git isn't installed, it closed the round and then stopped with a
+  Python error.
+- **More words for a finished doc are recognized**: released, merged, complete, completed, executed and run. They used
+  to get a grey label, as if their meaning was unknown. So did "in progress" written with a space, and planned,
+  pending, in review, started and WIP.
+
 ## v0.2.0 — 2026-12-17 — Answer options, an agent skill, and projects without specs
 
 ### Added

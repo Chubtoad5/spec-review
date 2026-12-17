@@ -21,7 +21,7 @@ On the page you can:
 
 Everything saves as you type, and you are told about unanswered questions before you submit. The index page lists
 every registered doc with its status and review history, and shows what is waiting on you and what is waiting on the
-agent.
+agent. A tile for each project counts its docs by stage; click one to see only that project.
 
 It is a small Python server with plain JavaScript and CSS. There is no database and no build step.
 [docs/how-it-works.md](docs/how-it-works.md) covers the code, the stored data and how it was built.

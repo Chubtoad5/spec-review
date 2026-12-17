@@ -1,6 +1,6 @@
 """HTTP server: renders registered .md docs and stores review edits.
 
-GET  /                    index of registered docs
+GET  /                    index of registered docs (?project=<name> shows one project)
 GET  /view/<rel>          review page for a registered doc (rel = path under $HOME)
 GET  /api/doc/<rel>       {sha, round} — the page polls this to notice edits
 GET  /api/review/<rel>    review state JSON
@@ -14,7 +14,7 @@ import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import __version__, changes, render, store
 
@@ -95,7 +95,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             if path in ("/", "/index.html"):
-                return self._html(200, self._index())
+                only = parse_qs(urlsplit(self.path).query).get("project", [None])[0]
+                return self._html(200, self._index(only))
             if path == "/healthz":
                 return self._send(200, "ok\n", "text/plain")
             if path.startswith("/static/"):
@@ -162,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(exc)})
         return self._json(200, {"ok": True, "review": review, "item": item, "state": store.review_state(review)})
 
-    def _index(self):
+    def _index(self, only=None):
         groups = {}
         for rel, meta in sorted(store.registry().items()):
             project = store.project_of(rel)
@@ -187,7 +188,7 @@ class Handler(BaseHTTPRequestHandler):
             )
         names = [name for name, _ in groups]
         rows = [(root if names.count(name) > 1 else name, docs) for (name, root), docs in groups.items()]
-        return render.index_page(sorted(rows, key=lambda r: r[0].lower()))
+        return render.index_page(sorted(rows, key=lambda r: r[0].lower()), only)
 
 
 def serve(bind="127.0.0.1", port=store.DEFAULT_PORT):

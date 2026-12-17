@@ -2,7 +2,9 @@
 
 import contextlib
 import io
+import os
 import unittest
+from unittest import mock
 
 from tests.test_state import note, put, submit
 from specreview import __version__, changes, cli, questions, render, server, store
@@ -237,6 +239,15 @@ class Commands(unittest.TestCase):
         rel = put("repo/q/nogit.md", DOC)
         submit(rel, "approve")
         self.assertNotIn("not committed", run("archive", str(store.abs_for(rel)), "-m", "ok")[1])
+
+    def test_archive_works_when_git_is_not_installed(self):
+        rel = put("repo/q/nogitbin.md", DOC)
+        submit(rel, "approve")
+        with mock.patch.dict(os.environ, {"PATH": ""}):
+            code, out = run("archive", str(store.abs_for(rel)), "-m", "ok")
+        self.assertEqual(code, 0)
+        self.assertIn("saved (review history in git is off)", out)
+        self.assertEqual(store.load_review(rel)["round"], 2)
 
     def test_agent_name_is_used_on_the_page(self):
         self.assertIn("Waiting on your agent", server.Handler._index(None) if store.registry() else "")

@@ -153,6 +153,75 @@ class DocStatus(unittest.TestCase):
     def test_no_status(self):
         self.assertIsNone(self.status("# Just a doc\n\nText.\n"))
 
+    def test_words_for_finished_and_running_docs(self):
+        for label, tone in (("released 2026-11-06 as v1", "done"), ("COMPLETED 2026-11-20", "done"),
+                            ("In progress: phase 2", "info"), ("in-progress", "info"), ("in two parts", "muted"),
+                            ("revision 3", "muted"), ("", "muted")):
+            self.assertEqual(render.status_tone(label), tone, label)
+
+
+class ProjectTiles(unittest.TestCase):
+    def stage(self, label, review="unreviewed"):
+        status = {"label": label, "tone": render.status_tone(label), "extra": ""} if label else None
+        return render.doc_stage(status, {"key": review})
+
+    def test_own_status_decides_the_stage(self):
+        self.assertEqual(self.stage("draft for review", "approved"), "draft")
+        self.assertEqual(self.stage("approved 2026-11-03"), "approved")
+        self.assertEqual(self.stage("in progress"), "in progress")
+        self.assertEqual(self.stage("implemented"), "done")
+        self.assertEqual(self.stage("superseded", "approved"), "parked")
+
+    def test_review_decides_without_a_known_status(self):
+        for label in (None, "revision 3"):
+            self.assertEqual(self.stage(label, "approved"), "approved")
+            self.assertEqual(self.stage(label, "closed"), "done")
+            self.assertEqual(self.stage(label), "draft")
+
+    def test_kind_from_title_then_folder(self):
+        for rel, title, kind in (
+            ("r/docs/a.md", "Spec 35 — Effects", "spec"),
+            ("r/docs/a.md", "Plan: back up", "plan"),
+            ("r/specs/fixes/a.md", "Effects", "spec"),
+            ("r/docs/plans/a.md", "Planning ahead", "plan"),
+            ("r/specs/a.md", "Report 2026-11-15 — Spec 10", "doc"),
+            ("r/docs/a.md", None, "doc"),
+        ):
+            self.assertEqual(render.doc_kind(rel, title), kind, (rel, title))
+
+    def index(self, query=""):
+        h = server.Handler._index(None, query or None)
+        queue, rest = h.split('<nav class="sr-tiles"', 1)
+        tiles, table = rest.split("</nav>", 1)
+        self.assertIn("Waiting on you", queue)
+        return tiles, queue + table
+
+    def test_tiles_count_and_filter(self):
+        put("tile & one/docs/specs/1.md", "# Spec 1 — First\n\n**Status:** released\n")
+        put("tile & one/docs/plans/1.md", "# Plan 1 — Second\n\n**Status:** draft\n")
+        put("tile-two/docs/specs/1.md", "# Spec 1 — Third\n\n**Status:** in progress\n")
+        tiles, rest = self.index()
+        self.assertIn('href="/?project=tile%20%26%20one"', tiles)
+        one = tiles.split("tile &amp; one</span>")[1].split("</a>")[0]
+        for text in ("1 spec · 1 plan", "1 draft", "1 done", "2 waiting on you"):
+            self.assertIn(text, one)
+        self.assertNotIn("in progress", one)
+        self.assertIn("First", rest)
+        self.assertIn("Third", rest)
+
+        tiles, rest = self.index("tile & one")
+        self.assertIn("tile-two", tiles)  # every project keeps its tile
+        self.assertEqual(tiles.count("aria-current"), 1)
+        self.assertIn('href="/" aria-current="true"><span class="sr-tile-name">tile &amp; one<', tiles)
+        self.assertIn("First", rest)
+        self.assertNotIn("Third", rest)
+
+    def test_unknown_project_shows_everything(self):
+        put("tile-two/docs/specs/1.md", "# Spec 1 — Third\n")
+        tiles, rest = self.index("<gone>")
+        self.assertIn("Third", rest)
+        self.assertNotIn("gone", tiles + rest)
+
 
 class IndexPage(unittest.TestCase):
     def test_index_shows_status_and_true_review_state(self):
@@ -222,6 +291,15 @@ class HostCheck(unittest.TestCase):
         store.CONFIG.write_text('{"base_url": "http://myhost:8770"}')
         self.addCleanup(store.CONFIG.unlink)
         self.assertEqual(self.call("myhost:8770"), 200)
+
+    def test_project_in_the_address_filters_the_index(self):
+        put("addr & x/docs/specs/1.md", "# Spec 1 — Kept\n")
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_port, timeout=5)
+        c.request("GET", "/?project=addr%20%26%20x")
+        h = c.getresponse().read().decode()
+        c.close()
+        self.assertIn("Spec 1 — Kept</a>", h)
+        self.assertNotIn(f'href="/view/{self.rel}"', h)
 
     def test_post_from_another_origin_is_refused(self):
         self.assertEqual(self.call("localhost:8770", "POST", Origin="http://evil.example"), 403)

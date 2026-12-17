@@ -347,7 +347,11 @@ def request(rel, note=""):
 
 
 def _git(top, *args):
-    return subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True)
+    cmd = ["git", "-C", str(top), *args]
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError:  # git isn't installed, which is fine: keeping reviews in git is optional
+        return subprocess.CompletedProcess(cmd, 127, "", "git is not installed")
 
 
 def commit_round(rel, archived):

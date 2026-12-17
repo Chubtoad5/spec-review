@@ -97,6 +97,27 @@ Only hashes are stored, so the page can't show the old wording. A renamed headin
 Docs are grouped by project: the git repo they are in, or else the nearest folder that isn't a docs folder such as
 `docs` or `specs`. If two projects have the same name, the index shows their paths instead.
 
+## Project tiles
+
+Each tile on the index counts one project's docs in two ways. Clicking it opens `/?project=<name>`, which shows only
+that project. The server does the filtering, so it needs no JavaScript.
+
+**Kind** is spec, plan or other doc. The first word of the title decides (`Spec 12 — …`, `Plan: …`). Runbooks and
+reports count as other docs. If the title doesn't say, a `specs` or `plans` folder does.
+
+**Stage** comes from the doc's own status:
+
+| Stage | Status words |
+|---|---|
+| draft | draft, proposed, research, planned, pending, in review |
+| approved | approved, accepted |
+| in progress | in progress, execution, active, started, WIP |
+| done | implemented, shipped, released, merged, complete, completed, executed, run, living, closed, done |
+| parked | deferred, superseded, rejected |
+
+If a doc has no status, or one that isn't listed, its review decides: an approved review makes it approved, a closed
+one makes it done, and anything else is a draft.
+
 ## Review state
 
 The index works out each doc's state from its open round and its closed ones:
@@ -119,7 +140,7 @@ The **Status** column is different: it is the doc's own status. It comes from `s
 
 | Route | Returns |
 |---|---|
-| `GET /` | The index. |
+| `GET /` | The index. `?project=<name>` shows one project. |
 | `GET /view/<path>` | The review page for a registered doc. |
 | `GET /api/doc/<path>` | The file's hash and round number. The page checks it every 5 seconds and offers a reload. |
 | `GET /api/review/<path>` | The review as JSON. |
@@ -145,4 +166,4 @@ Changes since then:
 - **2026-11-11:** the icon at the top left of the index reloads the page.
 - **2026-12-17:** the code moved to its own repo, apart from the private review records. The
   [changelog](../CHANGELOG.md) lists what differs. Version 0.2.0, the same day, added answer options, the skill and
-  support for other agents.
+  support for other agents. Version 0.3.0, also that day, added the project tiles.

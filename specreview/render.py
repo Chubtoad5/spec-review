@@ -19,13 +19,24 @@ STATUS_TONE = {
     "draft": "warn",
     "proposed": "warn",
     "research": "warn",
+    "planned": "warn",
+    "pending": "warn",
+    "in-review": "warn",
     "approved": "ok",
     "accepted": "ok",
     "in-progress": "info",
     "execution": "info",
     "active": "info",
+    "started": "info",
+    "wip": "info",
     "implemented": "done",
     "shipped": "done",
+    "released": "done",
+    "merged": "done",
+    "complete": "done",
+    "completed": "done",
+    "executed": "done",
+    "run": "done",
     "living": "done",
     "closed": "done",
     "done": "done",
@@ -38,6 +49,10 @@ STATUS_TONE = {
 STATUS_LINE_RE = re.compile(r"^[ \t]*(?:>[ \t]*)?(?:[-*+][ \t]+)?\*\*Status:?\*\*:?[ \t]*(.+)$", re.M | re.I)
 STATUS_HEAD_RE = re.compile(r"^#{2,3}[ \t]+Status[ \t]*\n+[ \t]*`([^`\n]+)`", re.M | re.I)
 STATUS_SCAN = 6000
+# Project tiles on the index: what each doc is, and how far along it is (the tone its status has).
+STAGES = (("draft", "warn"), ("approved", "ok"), ("in progress", "info"), ("done", "done"), ("parked", "muted"))
+KIND_TITLE_RE = re.compile(r"(spec|plan|runbook|report)\b", re.I)
+KIND_DIRS = {"spec": "spec", "specs": "spec", "plan": "plan", "plans": "plan"}
 e = html.escape
 
 
@@ -82,9 +97,31 @@ def split_front_matter(text):
     return (fm if isinstance(fm, dict) else {}), text[m.end() :]
 
 
+def _status_word(label):
+    """The word a status is known by: "In progress (phase 2)" -> "in-progress", "Released 2026-11-06" -> "released"."""
+    words = re.sub(r"^in (?=progress|review)", "in-", label.strip().lower()).split()
+    return words[0].strip(":,.;") if words else ""
+
+
 def status_tone(label):
-    word = (label.split() or [""])[0].lower().strip(":,.")
-    return STATUS_TONE.get(word, "muted")
+    return STATUS_TONE.get(_status_word(label), "muted")
+
+
+def doc_stage(status, state):
+    """One of STAGES. The doc's own status decides; without one we know, its review does."""
+    if status and _status_word(status["label"]) in STATUS_TONE:
+        return next(name for name, tone in STAGES if tone == status["tone"])
+    return {"approved": "approved", "closed": "done"}.get(state["key"], "draft")
+
+
+def doc_kind(rel, title):
+    """"spec", "plan" or "doc" (anything else), from the title's first word or else the folder."""
+    m = KIND_TITLE_RE.match(title or "")
+    if m:
+        word = m.group(1).lower()
+        return word if word in ("spec", "plan") else "doc"
+    folders = reversed(rel.lower().split("/")[:-1])
+    return next((KIND_DIRS[f] for f in folders if f in KIND_DIRS), "doc")
 
 
 def doc_status(fm, body):
@@ -193,8 +230,7 @@ def _fm_card(fm):
             val = str(v)
         cell = e(val)
         if k == "status":
-            tone = STATUS_TONE.get(val.split()[0].lower(), "muted")
-            cell = f'<span class="sr-badge sr-{tone}">{e(val)}</span>'
+            cell = badge(val, status_tone(val))
         rows.append(f"<dt>{e(str(k))}</dt><dd>{cell}</dd>")
     return f'<dl class="sr-fm">{"".join(rows)}</dl>'
 
@@ -394,9 +430,40 @@ def _queue(rows):
     return f'<section class="sr-queue">{"".join(out)}</section>'
 
 
-def index_page(rows):
+def _tile(name, docs, href, selected):
+    kinds = [doc_kind(d["rel"], d["title"]) for d in docs]
+    n = {k: kinds.count(k) for k in ("spec", "plan", "doc")}
+    words = {"spec": "spec", "plan": "plan", "doc": "other doc" if n["spec"] or n["plan"] else "doc"}
+    parts = [f"{n[k]} {words[k]}{'' if n[k] == 1 else 's'}" for k in n if n[k]]
+    stages = [doc_stage(d["status"], d["state"]) for d in docs]
+    pills = "".join(badge(f"{stages.count(s)} {s}", tone) for s, tone in STAGES if s in stages)
+    todo = sum(d["state"]["waiting_on"] == "reviewer" for d in docs)
+    current = ' aria-current="true"' if selected else ""
+    label = e(name).replace("/", "/<wbr>")  # a long path breaks at its slashes
+    return (
+        f'<a class="sr-tile" href="{e(href)}"{current}>'
+        f'<span class="sr-tile-name">{label}</span><span class="sr-sub">{" · ".join(parts)}</span>'
+        f'<span class="sr-tile-n">{pills}</span>'
+        + (f'<span class="sr-tile-todo">{todo} waiting on you</span>' if todo else "")
+        + "</a>"
+    )
+
+
+def _tiles(rows, only):
+    """One tile per project. A tile filters the page to its project; the selected one clears the filter."""
+    tiles = [_tile(p, docs, "/" if p == only else f"/?project={quote(p, safe='')}", p == only) for p, docs in rows]
+    if len(rows) > 1:
+        tiles.insert(0, _tile("All projects", [d for _, docs in rows for d in docs], "/", only is None))
+    return f'<nav class="sr-tiles" aria-label="Projects">{"".join(tiles)}</nav>'
+
+
+def index_page(rows, only=None):
+    """only: show just this project. A name that isn't in the list shows every project."""
+    if only not in [p for p, _ in rows]:
+        only = None
+    shown = [r for r in rows if only in (None, r[0])]
     body = []
-    for project, docs in rows:
+    for project, docs in shown:
         body.append(
             f'<h2>{e(project)}</h2><div class="sr-table"><table class="sr-index-t"><thead><tr><th>Document</th>'
             f"<th>Status</th><th>Review</th><th>Feedback</th><th>Last activity</th></tr></thead>"
@@ -407,7 +474,7 @@ def index_page(rows):
         "<code>spec-review link &lt;file.md&gt;</code>.</p>"
     )
     if body:
-        body.insert(0, _queue(rows))
+        body[:0] = [_queue(shown), _tiles(rows, only)]
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
