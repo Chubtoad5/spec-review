@@ -76,12 +76,35 @@ Approving a plan means "go and do it". Approving a README or other finished text
 
 ## Close the round
 
-1. Apply the feedback to the file. Put each decision into the text, and tick its question (`- [x]`) without rewording it.
-2. If the document states a status, update it the way the project does. Don't add one.
-3. Run `spec-review archive <file.md> -m "<one line: what you applied, or 'approved as written'>"`. The user sees
+1. Apply the feedback to the file. Change the text itself, so the document reads correctly without the questions.
+2. Move each answered question out of the open questions and into a "Decisions" section, under a heading for that
+   round. State what was decided, not what was asked, and keep its number (Q1, Q2). If the project records decisions
+   another way, do it that way.
+3. If the document states a status, update it the way the project does. Don't add one.
+4. Run `spec-review archive <file.md> -m "<one line: what you applied, or 'approved as written'>"`. The user sees
    that line on the page. If the output starts with `not committed`, tell them why. `saved` is normal.
-4. If they requested changes, send the link again. Keep the answered questions in place, ticked, so the page can show
-   what they said. Add any follow-up questions below them; the page tags those as new.
+
+### Another round
+
+If they requested changes, or the answers raise new questions:
+
+1. Put what still needs an answer in its own section, named for the round, such as `## Open questions, round 2`. It
+   replaces the old one. Keep the wording of questions they skipped, and carry on the numbering for new ones.
+2. Send the link again, and say what changed. The page marks new and changed sections by itself, so don't add labels
+   such as "NEW" to the text.
+
+```markdown
+## Open questions, round 2
+
+- [ ] **Q3: Email address.** Send failures to the address the server already uses.
+
+## Decisions
+
+### Round 1
+
+- **Q1: Failed backups.** Send an email when a backup fails, and nothing when it works.
+- **Q2: How long we keep copies.** 14 daily and 8 weekly.
+```
 
 If an approved document later changes in a way the user should see, run
 `spec-review link --request -m "<what changed>" <file.md>`. Without `--request` it still shows as approved.

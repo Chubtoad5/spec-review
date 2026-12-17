@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import __version__, render, store
+from . import __version__, changes, render, store
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 STATIC_FILES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
@@ -115,8 +115,8 @@ class Handler(BaseHTTPRequestHandler):
                             f"<code>spec-review link ~/{want}</code>.",
                         ),
                     )
-                doc = render.render_doc(rel)
                 review = store.load_review(rel)
+                doc = render.render_doc(rel, changes.last_seen(review.get("history") or []))
                 return self._html(200, render.page(rel, doc, review, store.file_sha(rel)))
             if path.startswith("/api/doc/"):
                 rel = self._doc_rel(path, "/api/doc/")
@@ -156,8 +156,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             op = json.loads(self.rfile.read(length))
             submitting = isinstance(op, dict) and op.get("op") == "submit"
-            asked = [q.key for q in render.parse_doc(rel)[2]] if submitting else None
-            review, item = store.apply_op(rel, op, (op or {}).get("md_sha", ""), asked)
+            seen = changes.snapshot(*render.parse_doc(rel)[1:3]) if submitting else None
+            review, item = store.apply_op(rel, op, (op or {}).get("md_sha", ""), seen)
         except (ValueError, store.StoreError) as exc:
             return self._json(400, {"error": str(exc)})
         return self._json(200, {"ok": True, "review": review, "item": item, "state": store.review_state(review)})

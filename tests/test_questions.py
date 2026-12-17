@@ -5,7 +5,7 @@ import io
 import unittest
 
 from tests.test_state import note, put, submit
-from specreview import __version__, cli, questions, render, server, store
+from specreview import __version__, changes, cli, questions, render, server, store
 
 DOC = """# Plan
 
@@ -51,7 +51,7 @@ class Parsing(unittest.TestCase):
         self.assertEqual(qs[0].proposed, "14 daily: safe")
         self.assertEqual([q.options for q in qs[1:]], [[], [], []])
         self.assertEqual([q.settled for q in qs], [False, False, True, False])
-        self.assertEqual(problems, [])
+        self.assertEqual(problems, [("warning", "1 decided question(s) under “Open questions”; move them to Decisions")])
 
     def test_question_headings(self):
         for text, want in (("Open questions", 1), ("7. Open Questions for review", 1), ("Questions", 1),
@@ -138,12 +138,13 @@ class LaterRounds(unittest.TestCase):
         qs = render.parse_doc(rel)[2]
         for n, fields in ((0, {"choice": "7 daily", "note": "for now"}), (1, {"decision": "disagree"})):
             store.apply_op(rel, {"op": "item", "id": f"s~{n}", "fields": {"kind": "question", "key": qs[n].key, **fields}})
-        store.apply_op(rel, {"op": "submit"}, asked=[q.key for q in qs])
+        store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(*render.parse_doc(rel)[1:3]))
         store.abs_for(rel).write_text(DOC.replace("### More", "- [ ] Q5 is new\n\n### More"), encoding="utf-8")
         r = store.archive(rel, "applied")
-        self.assertNotIn("asked", r, "the next round records its own")
+        self.assertNotIn("seen", r, "the next round records its own")
+        seen = changes.last_seen(r["history"])
         qs = render.parse_doc(rel)[2]
-        got = {q.text[:2]: questions.earlier(qs, r["history"]).get(q.key) for q in qs}
+        got = {q.text[:2]: questions.earlier(qs, r["history"], seen).get(q.key) for q in qs}
         self.assertEqual(got["Q1"], {"round": 1, "answer": "7 daily", "note": "for now", "new": False})
         self.assertEqual(got["Q2"]["answer"], "Disagree")
         self.assertIsNone(got["Q4"], "asked before, never answered")
@@ -153,8 +154,60 @@ class LaterRounds(unittest.TestCase):
 
     def test_rounds_from_before_questions_were_recorded_mark_nothing_new(self):
         qs = parse(DOC)[0]
-        self.assertEqual(questions.earlier(qs, [{"round": 1, "items": {}}]), {})
-        self.assertEqual(questions.earlier(qs, []), {})
+        self.assertEqual(questions.earlier(qs, [{"round": 1, "items": {}}], None), {})
+        self.assertEqual(questions.earlier(qs, [], None), {})
+
+
+class Changes(unittest.TestCase):
+    BASE = "# T\n\nintro\n\n## A\n\none\n\n- x\n- y\n\n## B\n\n| h |\n|---|\n| 1 |\n| 2 |\n\n```\ncode\n```\n\n## C\n\n- [ ] t\n"
+
+    def diff(self, new):
+        fm = render.MD.parse(self.BASE)
+        seen = changes.snapshot(fm, questions.annotate(fm)[0])
+        tokens = render.MD.parse(new)
+        questions.annotate(tokens)
+        status = changes.mark(tokens, seen)
+        return status, render.MD.renderer.render(tokens, render.MD.options, {})
+
+    def test_same_doc_has_no_marks(self):
+        status, h = self.diff(self.BASE)
+        self.assertEqual(status, {})
+        self.assertNotIn("data-changed", h)
+
+    def test_only_the_edited_block_is_marked(self):
+        status, h = self.diff(self.BASE.replace("- y", "- z").replace("| 2 |", "| 3 |"))
+        self.assertEqual(status, {"a": "changed", "b": "changed"})
+        self.assertIn('<li data-changed="1">z</li>', h)
+        self.assertIn('<tr data-changed="1">\n<td>3</td>', h)
+        self.assertEqual(h.count("data-changed"), 2)
+
+    def test_new_section_code_and_ticks(self):
+        status, h = self.diff(self.BASE.replace("code", "new code").replace("[ ]", "[x]") + "\n## D\n\nnew text\n")
+        self.assertEqual(status, {"b": "changed", "c": "changed", "d": "new"})
+        self.assertIn('data-status="new">D', h)
+        self.assertNotIn('<p data-changed="1">new text', h)
+
+    def test_moved_text_and_removed_text(self):
+        status, h = self.diff(self.BASE.replace("one\n\n", "").replace("## C\n", "## C\n\none\n"))
+        self.assertEqual(status, {"a": "changed", "c": "changed"})
+        self.assertNotIn("data-changed", h)
+
+    def test_small_headings_count_towards_their_section(self):
+        self.assertEqual(self.diff(self.BASE.replace("- y", "- y\n\n#### deep\n\nmore"))[0], {"a": "changed"})
+
+    def test_every_kind_of_markdown_is_handled(self):
+        text = "> quote\n>\n> - a\n>   - b\n\n1. x\n\n   para\n\n       indented\n\n***\n\nTitle\n===\n\n- [ ] a\n\n  b\n\n[l]: http://x\n"
+        tokens = render.MD.parse(text)
+        self.assertEqual(changes.mark(tokens, changes.snapshot(tokens, [])), {})
+
+    def test_only_the_latest_snapshot_is_kept(self):
+        rel = put("repo/q/snap.md", DOC)
+        for _ in range(2):
+            store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(*render.parse_doc(rel)[1:3]))
+            store.archive(rel, "x")
+        r = store.archive(rel, "closed without a review")
+        self.assertEqual(["seen" in h for h in r["history"]], [False, True, False])
+        self.assertTrue(changes.last_seen(r["history"]))
 
 
 class Commands(unittest.TestCase):

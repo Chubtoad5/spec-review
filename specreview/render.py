@@ -11,7 +11,7 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.anchors import anchors_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-from . import questions, store
+from . import changes, questions, store
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
@@ -138,8 +138,10 @@ def parse_doc(rel):
     return (fm, tokens, *questions.annotate(tokens))
 
 
-def render_doc(rel):
+def render_doc(rel, seen=None):
+    """seen: snapshot of the version last reviewed, to mark what changed since."""
     fm, tokens, qs, _ = parse_doc(rel)
+    status = changes.mark(tokens, seen)
     registered = store.registry()
     toc, h1 = [], None
     for i, tok in enumerate(tokens):
@@ -149,7 +151,7 @@ def render_doc(rel):
             if level == 1 and h1 is None:
                 h1 = label
             if level in (2, 3):
-                toc.append((level, tok.attrGet("id"), label))
+                toc.append((level, tok.attrGet("id"), label, status.get(tok.attrGet("id"))))
         elif tok.type == "inline":
             for c in tok.children or []:
                 if c.type != "link_open":
@@ -172,7 +174,8 @@ def render_doc(rel):
     title = str(fm.get("title") or h1 or posixpath.basename(rel))
     if fm.get("spec") is not None and fm.get("title"):
         title = f"Spec {fm['spec']} — {fm['title']}"
-    return {"title": title, "front_matter": fm, "toc": toc, "html": out, "questions": qs}
+    return {"title": title, "front_matter": fm, "toc": toc, "html": out, "questions": qs,
+            "seen": seen, "changed": bool(status)}
 
 
 # --- page chrome -------------------------------------------------------------------------
@@ -199,10 +202,12 @@ def _fm_card(fm):
 
 def _toc(toc):
     items = []
-    for level, hid, label in toc:
+    for level, hid, label, status in toc:
         items.append(
-            f'<li class="sr-toc-l{level}"><a href="#{e(hid or "")}" data-sec="{e(hid or "")}">'
-            f'{e(label)}</a><span class="sr-toc-n"></span></li>'
+            f'<li class="sr-toc-l{level} sr-toc-{status or "same"}"><a href="#{e(hid or "")}" data-sec="{e(hid or "")}">'
+            f'{e(label)}</a><span class="sr-toc-n"></span>'
+            + (f'<span class="sr-tag{" sr-new" if status == "new" else ""}">{status}</span>' if status else "")
+            + "</li>"
         )
     return f'<ul>{"".join(items)}</ul>' if items else ""
 
@@ -289,7 +294,8 @@ def _history(review, qs):
 def page(rel, doc, review, sha):
     data = {"path": rel, "sha": sha, "title": doc["title"], "review": review,
             "state": store.review_state(review), "agent": store.agent_name(),
-            "earlier": questions.earlier(doc["questions"], review.get("history") or [])}
+            "earlier": questions.earlier(doc["questions"], review.get("history") or [], doc["seen"]),
+            "changed": doc["changed"]}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

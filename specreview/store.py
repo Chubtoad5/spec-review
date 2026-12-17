@@ -258,10 +258,10 @@ def _clean_fields(fields):
     return out
 
 
-def apply_op(rel, op, md_sha="", asked=None):
+def apply_op(rel, op, md_sha="", seen=None):
     """Apply one browser edit. Returns (review, touched_item_or_None).
 
-    asked: on submit, the keys of the questions in the doc, so the next round can tell which are new.
+    seen: on submit, a snapshot of the doc (changes.snapshot), so the next round can show what changed.
     """
     if not isinstance(op, dict):
         raise StoreError("body must be a JSON object")
@@ -296,8 +296,8 @@ def apply_op(rel, op, md_sha="", asked=None):
         elif kind == "submit":
             r["status"] = "submitted"
             r["submitted_at"] = now()
-            if asked is not None:
-                r["asked"] = list(asked)
+            if seen is not None:
+                r["seen"] = seen
         else:
             raise StoreError(f"unknown op: {kind!r}")
         r["updated_at"] = now()
@@ -320,14 +320,17 @@ def archive(rel, message=""):
                 "requested_at", "request_note",
             )
         }
-        if r.get("asked") is not None:
-            snap["asked"] = r["asked"]
         snap["archived_at"] = now()
         snap["message"] = message
         snap["md_sha"] = file_sha(rel) if abs_for(rel).is_file() else None
+        history = r.get("history", [])
+        if r.get("seen"):  # only the latest snapshot is ever used
+            for h in history:
+                h.pop("seen", None)
+            snap["seen"] = r["seen"]
         new = empty_review(rel)
         new["round"] = r["round"] + 1
-        new["history"] = r.get("history", []) + [snap]
+        new["history"] = history + [snap]
         _write_json(review_path(rel), new)
         return new
 

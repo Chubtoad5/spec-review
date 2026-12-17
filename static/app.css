@@ -63,6 +63,11 @@ code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; fo
 .sr-toc a { display: block; padding: 3px 6px; margin-left: -6px; border-radius: 6px; color: var(--muted); text-decoration: none; flex: 1; line-height: 1.35; }
 .sr-toc a:hover { background: var(--code); color: var(--fg); }
 .sr-toc-l3 a { padding-left: 18px; font-size: 13px; }
+.sr-toc .sr-tag { margin: 0; }
+.sr-toc li.sr-toc-todo { background: var(--warn-bg); border-radius: 6px; padding-right: 6px; margin-left: -6px; flex-wrap: wrap; }
+.sr-toc li.sr-toc-todo a { margin-left: 0; color: var(--fg); font-weight: 700; }
+.sr-toc-todo-n { flex-basis: 100%; padding: 0 6px 4px; color: var(--warn); font-size: 12.5px; font-weight: 600; }
+.sr-toc li.sr-toc-new a, .sr-toc li.sr-toc-changed a { color: var(--fg); font-weight: 600; }
 .sr-toc-n:not(:empty) { font-size: 11px; font-weight: 700; background: var(--note-line); color: #000; border-radius: 999px; padding: 0 7px; }
 .sr-main { min-width: 0; padding: 18px 0 120px; }
 body.sr-index .sr-main, .sr-main.sr-md:not(article) { max-width: 1000px; margin: 0 auto; padding: 24px 18px 80px; }
@@ -104,6 +109,13 @@ body.sr-index .sr-main, .sr-main.sr-md:not(article) { max-width: 1000px; margin:
 .sr-md ul.contains-task-list { padding-left: 1.4em; }
 .sr-md li.task-list-item { list-style: none; }
 .sr-md .task-list-item-checkbox { width: 17px; height: 17px; margin: 0 8px 0 -1.4em; vertical-align: -3px; accent-color: var(--accent); cursor: pointer; }
+
+/* ---- new and changed since the last review ---- */
+.sr-md [data-status]::after { content: attr(data-status); display: inline-block; margin-left: 10px; padding: 0 9px; border-radius: 999px; background: var(--info-bg); color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.6; vertical-align: middle; }
+.sr-md [data-status="new"]::after { background: var(--ok-bg); color: var(--ok); }
+.sr-md :is(p, li, h4, h5, h6)[data-changed]:not([data-q], [data-opt]), .sr-md pre:has(> code[data-changed]) { background: var(--info-bg); box-shadow: -4px 0 0 var(--info-bg), -7px 0 0 var(--accent); }
+.sr-md li[data-changed]:not([data-q], [data-opt]) { box-shadow: inset 3px 0 0 var(--accent); padding-left: 10px; margin-left: -2px; } /* clear of the number */
+.sr-md tr[data-changed] > td { background: var(--info-bg); }
 
 /* ---- review chrome ---- */
 .sr-block { position: relative; border-radius: 6px; transition: background-color 0.15s; }

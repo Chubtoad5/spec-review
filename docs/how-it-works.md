@@ -23,6 +23,7 @@ the edit.
 | `specreview/server.py` | The HTTP server and its routes, on Python's built-in `ThreadingHTTPServer`. |
 | `specreview/render.py` | Turns Markdown into a page. Also reads each doc's title and status, and builds the index. |
 | `specreview/questions.py` | Finds the open questions, their options and any mistakes in them. |
+| `specreview/changes.py` | Works out which parts of a doc changed since you last submitted. |
 | `specreview/store.py` | The registry and the review files: saving edits, closing rounds, working out review state. |
 | `static/app.js` | The review page: attaches notes to blocks, autosaves and runs the Finish dialog. |
 | `static/app.css` | Styles, light and dark. |
@@ -72,11 +73,24 @@ for …". It must be level 1, 2 or 3, and it covers the smaller headings below i
 - **One answer each.** Picking an option clears the button, and the other way round. A note alone also counts as an
   answer.
 - **A ticked question** (`- [x]`) is already decided. It isn't counted, and it is locked until you choose to change it.
-- **Follow-up rounds** show your latest earlier answer on each question. A question is "new" if it wasn't in the doc
-  when the last round was submitted.
+- **In a follow-up round**, a question you answered before shows that answer. A question is "new" if it wasn't in the
+  doc when you last submitted.
 
 The server finds the questions and marks them in the HTML, so the page, `feedback` and `check` always agree on what
 counts as one.
+
+## What changed since your last review
+
+When you submit, the server records a short hash of every section and block in the doc. On the next round it compares
+the current doc with that record:
+
+- A section that wasn't there before is **new**. One whose content differs is **changed**. Both are tagged in the
+  contents list and on their headings.
+- Inside a changed section, the blocks that differ are highlighted. Text that only moved is not.
+
+The contents list also highlights any section with unanswered questions, with the number left to answer.
+
+Only hashes are stored, so the page can't show the old wording. A renamed heading counts as a new section.
 
 ## Project names on the index
 

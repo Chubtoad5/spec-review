@@ -330,9 +330,16 @@
       const b = blocks.get(id);
       if (b) perSec[b.sec] = (perSec[b.sec] || 0) + 1;
     }
+    const todo = {};
+    for (const b of unanswered()) todo[b.sec] = (todo[b.sec] || 0) + 1;
     document.querySelectorAll(".sr-toc a[data-sec]").forEach((a) => {
       const n = perSec[a.dataset.sec] || 0;
       a.nextElementSibling.textContent = n ? String(n) : "";
+      // The section that needs answers stands out until they're all given.
+      const li = a.parentElement, left = todo[a.dataset.sec] || 0;
+      li.classList.toggle("sr-toc-todo", left > 0);
+      li.querySelector(".sr-toc-todo-n")?.remove();
+      if (left) li.append(h("span", { class: "sr-toc-todo-n" }, `${left} question${left === 1 ? "" : "s"} to answer`));
     });
     renderDetached(items.filter(([id]) => !blocks.has(id)));
     renderBanners();
@@ -374,12 +381,13 @@
     comment: "comments only",
   };
   function roundCounts() {
+    const marks = D.changed ? " New and changed parts are marked in the contents and in the text." : "";
     const qs = [...blocks.values()].filter((b) => b.question);
-    if (!qs.length) return "";
+    if (!qs.length) return marks;
     const fresh = qs.filter((b) => !b.settled && b.earlier.new).length;
     const open = qs.filter((b) => !b.settled).length - fresh;
     const parts = [[fresh, "new"], [open, "still open"], [qs.length - fresh - open, "already decided"]];
-    return ` Questions: ${parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ")}.`;
+    return ` Questions: ${parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ")}.${marks}`;
   }
   function stateBanner() {
     const hist = review.history || [];
@@ -396,7 +404,7 @@
           ? banner("sr-info", `Round ${review.round} is open. Round ${last.round} closed ${closed}: ${VERDICT[last.verdict] || "no verdict"}.`)
           : null;
       case "requested":
-        return banner("sr-warn", `${Agent} asked for another look (round ${review.round})` + (state.detail ? `: ${state.detail}` : "."));
+        return banner("sr-warn", `${Agent} asked for another look (round ${review.round})` + (state.detail ? `: ${state.detail}` : ".") + roundCounts());
       case "approved":
         return banner("sr-ok", `Round ${last.round} closed ${closed}: ${state.label}.${said} Nothing is waiting on you. A note you leave now opens round ${review.round}.`);
       case "re-review":

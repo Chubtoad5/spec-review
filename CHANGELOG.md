@@ -13,8 +13,9 @@
   reviews are kept in git, closing a round commits the draft too.
 - **An agent skill**, `skills/spec-review`, which replaces the rule file. It fits in with how a project already works,
   and one line in the project sets how often it is used.
-- **Follow-up rounds show what changed.** Questions you answered before show that answer, and new ones are tagged. The
-  review history lists what you said in each round.
+- **Follow-up rounds show what changed.** New and changed sections are tagged in the contents list and in the text,
+  changed paragraphs are highlighted, and the review history lists what you said in each round.
+- **The contents list highlights sections with unanswered questions**, and counts down as you answer them.
 - **`agent_name` setting.** The pages say "your agent" instead of assuming Claude.
 - `spec-review --version`, an example document, and the `enable-linger` step in the install guide.
 

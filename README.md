@@ -124,7 +124,8 @@ To offer options, list them below it and mark the one you propose with `(x)`:
 Q1 gets Agree, Disagree and Not sure. Q2 gets its two options, None of these and Not sure. Q3 is ticked, so it
 counts as already decided and needs no answer.
 
-In the next round, questions you answered before show that answer, and questions the agent has added are tagged "new".
+In the next round, the contents list and the text mark what is new or changed since your last review. The skill tells
+the agent to give each round its own questions section and to move answered questions to a "Decisions" section.
 
 ## Settings
 

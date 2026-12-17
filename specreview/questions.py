@@ -129,6 +129,10 @@ def annotate(tokens):
         if inside and plain:
             problems.append(("warning", f"{plain} list item(s) under “{section}” get no buttons; start each with - [ ]"))
 
+        decided = [q for q in questions if q.section == section and q.settled]
+        if inside and decided and any(q.section == section and not q.settled for q in questions):
+            problems.append(("warning", f"{len(decided)} decided question(s) under “{section}”; move them to Decisions"))
+
     for i, tok in enumerate(tokens):
         if tok.type == "heading_open":
             level, label = int(tok.tag[1]), inline_text(tokens[i + 1]).strip()
@@ -191,14 +195,12 @@ def answer_text(item, q=None):
     return {"agree": "Agree", "disagree": "Disagree", "unsure": "Not sure"}.get(item.get("decision"), "")
 
 
-def earlier(questions, history):
+def earlier(questions, history, seen):
     """{key: {"round", "answer", "note", "new"}} from the closed rounds, for questions with something to show.
 
-    "new" means the question wasn't in the doc when the last round was submitted. Rounds submitted before
-    that was recorded say nothing about it.
+    "new" means the question wasn't in the doc when the last round was submitted (seen is its snapshot, or None).
     """
     out = {}
-    asked = history[-1].get("asked") if history else None
     for q in questions:
         for h in reversed(history):
             it = item_for(q, h.get("items") or {})[1]
@@ -207,7 +209,7 @@ def earlier(questions, history):
                 out[q.key] = {"round": h["round"], "answer": answer_text(it, q), "note": note, "new": False}
                 break
         else:
-            if asked is not None and q.key not in asked:
+            if seen and q.key not in seen["questions"]:
                 out[q.key] = {"round": None, "answer": "", "note": "", "new": True}
     return out
 
