@@ -1,12 +1,13 @@
 # Plan: back up the photo server every night
 
-**Status:** draft
+**Status:** approved
 
 This example shows what a review page can do. Register it with `spec-review link examples/nightly-backup-plan.md`.
 
 ## Goal
 
-Lose no more than one day of photos if the server's disk fails.
+Lose no more than one day of photos if the server's disk fails. This plan doesn't cover a fire or theft, because the
+backup disk sits next to the server. An off-site copy comes later.
 
 ## Approach
 
@@ -17,7 +18,9 @@ Lose no more than one day of photos if the server's disk fails.
 3. Send an email when a backup fails, every night until one works. Send nothing when it works.
 4. Run a separate service, `photo-backup-prune`, every Sunday right after that night's backup succeeds. It deletes old
    copies and keeps 7 daily and 4 weekly ones.
-5. Restore one random folder each month and compare it with the original.
+5. Once a month, the server restores one random folder, compares it with the original, and sends an email if any file
+   differs.
+6. Send a warning email once less than 300 GB is free on the backup disk, about five months before it's full.
 
 | What | Size today | Growth |
 |---|---|---|
@@ -28,20 +31,16 @@ Lose no more than one day of photos if the server's disk fails.
 ## Before we start
 
 - [x] Backup disk is plugged in (USB slot 2)
-- [ ] Backup disk is named `PHOTO-BACKUP`
+- [x] Backup disk is named `PHOTO-BACKUP`
 - [x] Backup tool is installed
 
-## Open questions, round 5
-
-- [ ] **Q9: The disk fills up in about a year.** Send a warning email once less than 300 GB is free, about five months
-  before it's full.
-- [ ] **Q10: Who does the monthly restore test?**
-  - (x) The server does it, and sends an email if any file differs
-  - ( ) You do it by hand, and the server sends a reminder
-- [ ] **Q11: Fire and theft.** The backup disk sits next to the server, so this plan doesn't cover losing both. Say so
-  under Goal, and leave an off-site copy for later.
-
 ## Decisions
+
+### Round 5
+
+- **Q9: Disk space.** Send a warning email once less than 300 GB is free.
+- **Q10: Monthly restore test.** The server does it, and sends an email if any file differs.
+- **Q11: Fire and theft.** Not covered by this plan. An off-site copy comes later.
 
 ### Round 4
 
