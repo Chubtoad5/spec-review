@@ -3,9 +3,12 @@
 Uses a temp data dir and a temp $HOME, so the live registry and reviews are never touched.
 """
 
+import http.client
+import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -182,6 +185,48 @@ class IndexPage(unittest.TestCase):
         h = render.page(rel, render.render_doc(rel), r, store.file_sha(rel))
         self.assertIn('"key": "approved"', h)
         self.assertIn("Review history: 1 round closed", h)
+
+
+class HostCheck(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rel = put("repo/docs/host.md", SPEC)
+        cls.srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.srv.RequestHandlerClass.log_message = lambda *a: None
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+
+    def call(self, host, method="GET", **headers):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_port, timeout=5)
+        body = json.dumps({"op": "general", "text": "hi"}) if method == "POST" else None
+        path = f"/api/review/{self.rel}"
+        c.request(method, path, body, {"Host": host, "Content-Type": "application/json", **headers})
+        status = c.getresponse().status
+        c.close()
+        return status
+
+    def test_local_names_and_addresses_are_served(self):
+        for host in ("localhost:8770", "127.0.0.1:8770", "[::1]:8770", "10.0.0.5:8770"):
+            self.assertEqual(self.call(host), 200, host)
+
+    def test_other_host_names_are_refused(self):
+        for host in ("evil.example:8770", "localhost.evil.example", "127.0.0.1.evil.example", ""):
+            self.assertEqual(self.call(host), 421, host)
+            self.assertEqual(self.call(host, "POST"), 421, host)
+
+    def test_base_url_host_is_served(self):
+        store.CONFIG.write_text('{"base_url": "http://myhost:8770"}')
+        self.addCleanup(store.CONFIG.unlink)
+        self.assertEqual(self.call("myhost:8770"), 200)
+
+    def test_post_from_another_origin_is_refused(self):
+        self.assertEqual(self.call("localhost:8770", "POST", Origin="http://evil.example"), 403)
+        self.assertEqual(self.call("localhost:8770", "POST", Origin="null"), 403)
+        self.assertEqual(self.call("localhost:8770", "POST", Origin="http://localhost:8770"), 200)
 
 
 if __name__ == "__main__":

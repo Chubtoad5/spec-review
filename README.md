@@ -85,7 +85,7 @@ Only `.md` files under your home directory can be registered.
 | `spec-review serve --bind` | `127.0.0.1` | Address to listen on. `0.0.0.0` opens it to your network. |
 | `spec-review serve --port` | `8770` | Port to listen on. |
 | `SPEC_REVIEW_DATA` | `~/.local/share/spec-review` | Where reviews are stored. Set it for both the server and the CLI. |
-| `base_url` in `config.json` in that folder | `http://localhost:8770` | Start of every printed link, for example `{"base_url": "http://myhost:8770"}`. |
+| `base_url` in `config.json` in that folder | `http://localhost:8770` | Start of every printed link, for example `{"base_url": "http://myhost:8770"}`. To open the pages by a host name, you must set it here. |
 
 ## Security
 
@@ -97,9 +97,11 @@ What it does do:
 
 - It serves only registered docs. Any other path returns 404.
 - It escapes raw HTML in the Markdown, and pages carry a Content Security Policy that blocks inline scripts.
-- It accepts edits only as `application/json`, so a form on another site can't post one.
+- It accepts edits only as `application/json` and only from its own pages, so another site can't post one.
+- It answers only to `localhost`, an IP address or the host in `base_url`. Any other host name gets error 421. This
+  stops DNS rebinding, where a hostile site points its own name at your machine to reach the pages.
 
-It doesn't check the `Host` header, so it has no protection against DNS rebinding.
+A reverse proxy must pass the original `Host` header on, and `base_url` must be the public address.
 
 ## Tests
 

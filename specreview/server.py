@@ -9,6 +9,7 @@ GET  /static/<file>       app.css / app.js
 """
 
 import html
+import ipaddress
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,25 @@ CSP = (
     "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 )
 QUIET_PREFIXES = ("/api/doc/", "/static/", "/favicon")
+
+
+def host_allowed(host):
+    """True if a Host header names this server: localhost, an IP address, or base_url's host.
+
+    Blocks DNS rebinding, where a hostile site points its own domain name at this machine so the
+    browser treats the two as one site. That needs a domain name, so a bare IP address is safe.
+    """
+    try:
+        name = urlsplit("//" + (host or "")).hostname or ""
+    except ValueError:
+        return False
+    if name in ("localhost", urlsplit(store.base_url()).hostname):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return False
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -62,7 +82,16 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return rel
 
+    def _bad_host(self):
+        """Refuse a request addressed to a host name that isn't ours. True if it was refused."""
+        if host_allowed(self.headers.get("Host")):
+            return False
+        self._send(421, "unknown host name: set base_url in config.json to the address you use\n", "text/plain")
+        return True
+
     def do_GET(self):
+        if self._bad_host():
+            return None
         path = urlsplit(self.path).path
         try:
             if path in ("/", "/index.html"):
@@ -108,6 +137,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(500, f"internal error: {exc}\n", "text/plain")
 
     def do_POST(self):
+        if self._bad_host():
+            return None
+        origin = self.headers.get("Origin")
+        if origin is not None and urlsplit(origin).netloc.lower() != self.headers["Host"].lower():
+            return self._json(403, {"error": "cross-site request refused"})
         path = urlsplit(self.path).path
         if not path.startswith("/api/review/"):
             return self._send(404, "not found\n", "text/plain")

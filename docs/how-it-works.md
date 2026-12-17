@@ -27,7 +27,7 @@ edit.
 | `static/app.css` | Styles, light and dark. |
 | `systemd/spec-review.service` | User service, with CPU and memory limits. |
 | `claude/spec-review.md` | The instructions that tell Claude Code when to use the tool. |
-| `tests/test_state.py` | Tests for review state, doc status and the two pages. |
+| `tests/test_state.py` | Tests for review state, doc status, the two pages and the host check. |
 
 The CLI and the server don't talk to each other. Both read and write the same files through `store.py`, so the CLI
 works even when the server is stopped.
