@@ -173,6 +173,14 @@ class Projects(unittest.TestCase):
         self.addCleanup(setattr, store, "DATA", old)
         self.assertEqual(store.project_of("share/spec-review/drafts/app/plan.md"), ("app", "app"))
 
+    def test_drafts_command_follows_the_data_folder(self):
+        code, out = run("drafts", "my-app")
+        self.assertEqual((code, out.strip()), (0, str(store.DATA / "drafts/my-app")))
+        self.assertTrue((store.DATA / "drafts/my-app").is_dir())
+        for bad in ("../x", "a/b", "..", ""):
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(run("drafts", bad)[0], 2, bad)
+
     def test_same_name_in_two_places_shows_the_path(self):
         put("one/twin/a.md", DOC)
         put("two/twin/a.md", DOC)

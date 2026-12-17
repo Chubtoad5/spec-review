@@ -79,7 +79,8 @@ Add one line to a project's `CLAUDE.md` or `AGENTS.md`:
 ### Keep a history of your reviews (optional)
 
 Reviews are JSON files in `~/.local/share/spec-review`. If that folder is a git repo, `spec-review archive` commits
-each finished round to it. It commits only that doc's review file and the registry, and it never pushes.
+each finished round to it. It commits only that doc's review file, the registry and the doc itself if it
+is a draft, and it never pushes.
 
 ```sh
 git init ~/.local/share/spec-review
@@ -98,6 +99,7 @@ spec-review pending                                            # docs with feedb
 spec-review feedback docs/specs/35-foo.md                      # the review as Markdown (--json for raw data)
 spec-review archive docs/specs/35-foo.md -m "applied: …"       # close the round; the page shows the message
 spec-review link -r -m "scope changed" docs/specs/35-foo.md    # ask for another round on a closed doc
+spec-review drafts myproject                                   # folder for docs the project has no place for
 spec-review list
 spec-review unlink docs/specs/35-foo.md                        # stop serving it; its reviews are kept
 ```

@@ -19,7 +19,7 @@ the edit.
 | File | What it does |
 |---|---|
 | `bin/spec-review` | Launcher. Puts `vendor/` first on the import path, then calls the CLI. |
-| `specreview/cli.py` | The commands: `link`, `check`, `unlink`, `list`, `pending`, `feedback`, `archive`, `serve`. |
+| `specreview/cli.py` | The commands: `link`, `check`, `drafts`, `unlink`, `list`, `pending`, `feedback`, `archive`, `serve`. |
 | `specreview/server.py` | The HTTP server and its routes, on Python's built-in `ThreadingHTTPServer`. |
 | `specreview/render.py` | Turns Markdown into a page. Also reads each doc's title and status, and builds the index. |
 | `specreview/questions.py` | Finds the open questions, their options and any mistakes in them. |

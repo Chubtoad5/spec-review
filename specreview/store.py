@@ -156,6 +156,15 @@ def view_url(rel):
     return f"{base_url()}/view/{quote(rel)}"
 
 
+def drafts_dir(project):
+    """Create and return the folder for a project's drafts."""
+    if not ID_RE.match(project) or project.startswith("."):
+        raise StoreError(f"not a project name: {project}")
+    d = DATA / DRAFTS / project
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def project_of(rel):
     """(name, root) of the project a doc belongs to: its git repo, else its nearest non-docs folder."""
     p = abs_for(rel)
@@ -344,6 +353,8 @@ def commit_round(rel, archived):
         return "saved (review history in git is off)"
     top = top.stdout.strip()
     paths = [os.path.relpath(p, top) for p in (REGISTRY, review_path(rel)) if p.exists()]
+    if DATA / DRAFTS in abs_for(rel).parents and abs_for(rel).exists():
+        paths.append(os.path.relpath(abs_for(rel), top))  # a draft has no other repo to keep its history
     last = archived["history"][-1]
     subject = f"review: {rel} round {last['round']} ({last.get('verdict') or 'no verdict'})"
     body = last.get("message") or ""

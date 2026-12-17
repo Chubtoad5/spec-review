@@ -9,6 +9,8 @@
 - **A warning about unanswered questions** before you submit. `feedback` lists them for the agent too.
 - **`spec-review check`** lists a doc's questions and any mistakes in them, such as items that would get no buttons.
   `link` prints the same thing.
+- **`spec-review drafts <project>`** gives the agent a folder for a document that the project has no place for. If your
+  reviews are kept in git, closing a round commits the draft too.
 - **An agent skill**, `skills/spec-review`, which replaces the rule file. It fits in with how a project already works,
   and one line in the project sets how often it is used.
 - **`agent_name` setting.** The pages say "your agent" instead of assuming Claude.

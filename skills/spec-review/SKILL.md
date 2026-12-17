@@ -27,8 +27,8 @@ If the user tells you to use it more or less often, suggest the matching line fo
 
 1. **Pick the file.** If there is already a document, use it. If the plan exists only in chat and the user wants to
    review it, write a short one: the goal, the approach and any open questions. Put it where the project keeps such
-   documents. If there is no such place, use `~/.local/share/spec-review/drafts/<project>/<topic>.md`, so nothing is
-   added to their code. It must be a `.md` file under the home folder.
+   documents. If there is no such place, run `spec-review drafts <project>` and write it in the folder that prints, so
+   nothing is added to their code. It must be a `.md` file under the home folder.
 2. **Write the questions** as shown below, if you have any.
 3. **Check it:** `spec-review check <file.md>`. Fix every error, and make sure the question count is what you meant.
 4. **Link it:** `spec-review link <file.md>`. Put the printed link in your reply, with a line on what you need.

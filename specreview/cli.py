@@ -3,6 +3,7 @@
   spec-review link FILE...        register docs for review, print their links (idempotent)
   spec-review link -r -m WHY FILE ask for another round on a doc whose last round is closed
   spec-review check FILE...       list a doc's questions and anything wrong with them
+  spec-review drafts PROJECT      print (and create) the folder for docs a project has no place for
   spec-review unlink FILE...      stop serving docs (review state is kept)
   spec-review list                every registered doc + review status
   spec-review pending             docs with unapplied feedback (submitted or in progress)
@@ -60,6 +61,10 @@ def cmd_check(args):
         print(f"~/{rel}")
         errors += _check(rel)
     return 1 if errors else 0
+
+
+def cmd_drafts(args):
+    print(store.drafts_dir(args.project))
 
 
 def cmd_link(args):
@@ -252,6 +257,9 @@ def main(argv=None):
     p = sub.add_parser("check", help="check a doc's questions before linking it")
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_check)
+    p = sub.add_parser("drafts", help="print the folder for a project's drafts")
+    p.add_argument("project")
+    p.set_defaults(fn=cmd_drafts)
     p = sub.add_parser("unlink", help="stop serving docs")
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_unlink)
