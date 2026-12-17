@@ -80,7 +80,8 @@ Approving a plan means "go and do it". Approving a README or other finished text
 2. If the document states a status, update it the way the project does. Don't add one.
 3. Run `spec-review archive <file.md> -m "<one line: what you applied, or 'approved as written'>"`. The user sees
    that line on the page. If the output starts with `not committed`, tell them why. `saved` is normal.
-4. If they requested changes, send the link again.
+4. If they requested changes, send the link again. Keep the answered questions in place, ticked, so the page can show
+   what they said. Add any follow-up questions below them; the page tags those as new.
 
 If an approved document later changes in a way the user should see, run
 `spec-review link --request -m "<what changed>" <file.md>`. Without `--request` it still shows as approved.

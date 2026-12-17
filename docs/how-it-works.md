@@ -71,7 +71,9 @@ for …". It must be level 1, 2 or 3, and it covers the smaller headings below i
   ordinary text. `(x)` marks the proposed answer.
 - **One answer each.** Picking an option clears the button, and the other way round. A note alone also counts as an
   answer.
-- **A ticked question** (`- [x]`) is settled. It isn't counted, and nobody is warned about it.
+- **A ticked question** (`- [x]`) is already decided. It isn't counted, and it is locked until you choose to change it.
+- **Follow-up rounds** show your latest earlier answer on each question. A question is "new" if it wasn't in the doc
+  when the last round was submitted.
 
 The server finds the questions and marks them in the HTML, so the page, `feedback` and `check` always agree on what
 counts as one.

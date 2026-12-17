@@ -139,7 +139,7 @@ def parse_doc(rel):
 
 
 def render_doc(rel):
-    fm, tokens, _, _ = parse_doc(rel)
+    fm, tokens, qs, _ = parse_doc(rel)
     registered = store.registry()
     toc, h1 = [], None
     for i, tok in enumerate(tokens):
@@ -172,7 +172,7 @@ def render_doc(rel):
     title = str(fm.get("title") or h1 or posixpath.basename(rel))
     if fm.get("spec") is not None and fm.get("title"):
         title = f"Spec {fm['spec']} — {fm['title']}"
-    return {"title": title, "front_matter": fm, "toc": toc, "html": out}
+    return {"title": title, "front_matter": fm, "toc": toc, "html": out, "questions": qs}
 
 
 # --- page chrome -------------------------------------------------------------------------
@@ -248,7 +248,25 @@ def trail_text(trail):
     return " → ".join(f"R{n} {TRAIL_WORD.get(v, v)}" for n, v in trail)
 
 
-def _history(review):
+def _round_items(h, qs):
+    """What the reviewer said in a closed round, as list items in document order."""
+    items = h.get("items") or {}
+    by_id = {questions.item_for(q, items)[0]: q for q in qs}
+    out = []
+    for iid, it in sorted(items.items(), key=lambda kv: kv[1].get("order", 1 << 30)):
+        said = questions.answer_text(it, by_id.get(iid))
+        if it.get("checked") is not None and it.get("checked") != it.get("md_checked"):
+            said = "Ticked" if it["checked"] else "Unticked"
+        said = ": ".join(x for x in (said, (it.get("note") or "").strip()) if x)
+        about = it.get("excerpt") or it.get("section") or ""
+        about = about if len(about) <= 100 else about[:99].rstrip() + "…"
+        out.append(f'<li><span class="sr-muted">{e(about)}</span><div>{e(said)}</div></li>')
+    if (h.get("general") or "").strip():
+        out.append(f'<li><span class="sr-muted">Overall feedback</span><div class="sr-pre">{e(h["general"].strip())}</div></li>')
+    return f'<ul>{"".join(out)}</ul>' if out else ""
+
+
+def _history(review, qs):
     hist = review.get("history") or []
     if not hist:
         return ""
@@ -259,7 +277,7 @@ def _history(review):
             f"<li><b>Round {h['round']}</b> · {e(TRAIL_WORD.get(h.get('verdict'), 'no verdict'))} · {e(c)}"
             f'<div class="sr-muted">submitted {e(when(h.get("submitted_at")) or "—")} · applied '
             f'{e(when(h.get("archived_at")))}</div>'
-            f'<div>{e(h.get("message") or "(no message)")}</div></li>'
+            f'<div>{e(agent(True))}: {e(h.get("message") or "(no message)")}</div>{_round_items(h, qs)}</li>'
         )
     n = len(hist)
     return (
@@ -270,7 +288,8 @@ def _history(review):
 
 def page(rel, doc, review, sha):
     data = {"path": rel, "sha": sha, "title": doc["title"], "review": review,
-            "state": store.review_state(review), "agent": store.agent_name()}
+            "state": store.review_state(review), "agent": store.agent_name(),
+            "earlier": questions.earlier(doc["questions"], review.get("history") or [])}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -291,13 +310,14 @@ def page(rel, doc, review, sha):
   <nav class="sr-toc" aria-label="Contents">{_toc(doc["toc"])}</nav>
   <main class="sr-main">
     {_fm_card(doc["front_matter"])}
-    {_history(review)}
+    {_history(review, doc["questions"])}
     <article id="sr-doc" class="sr-md">{doc["html"]}</article>
     <section id="sr-detached" class="sr-detached" hidden></section>
   </main>
 </div>
 <dialog id="sr-finish" class="sr-dialog">
   <form method="dialog" class="sr-dialog-in">
+    <div class="sr-dialog-body">
     <h2>Finish review</h2>
     <fieldset class="sr-verdicts"><legend>Verdict</legend>
       <label><input type="radio" name="verdict" value="approve"> <b>Approve</b> — ship it as written</label>
@@ -309,6 +329,8 @@ def page(rel, doc, review, sha):
     <textarea id="sr-general" rows="5" placeholder="Anything that isn't tied to one paragraph…"></textarea>
     <h3>Your answers and notes</h3>
     <ol id="sr-summary" class="sr-summary"></ol>
+    <p id="sr-summary-more" class="sr-muted" hidden></p>
+    </div>
     <div class="sr-dialog-foot">
       <span id="sr-finish-status"></span>
       <button value="cancel" class="sr-btn" type="submit">Keep reviewing</button>

@@ -155,7 +155,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(413, {"error": "bad length"})
         try:
             op = json.loads(self.rfile.read(length))
-            review, item = store.apply_op(rel, op, (op or {}).get("md_sha", ""))
+            submitting = isinstance(op, dict) and op.get("op") == "submit"
+            asked = [q.key for q in render.parse_doc(rel)[2]] if submitting else None
+            review, item = store.apply_op(rel, op, (op or {}).get("md_sha", ""), asked)
         except (ValueError, store.StoreError) as exc:
             return self._json(400, {"error": str(exc)})
         return self._json(200, {"ok": True, "review": review, "item": item, "state": store.review_state(review)})

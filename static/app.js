@@ -205,6 +205,8 @@
   function setupQuestion(b) {
     b.task.hidden = true;
     b.settled = b.task.hasAttribute("checked");
+    b.earlier = D.earlier[b.el.dataset.q] || {};
+    b.locked = b.settled && !isAnswered(itemOf(b)); // decided already: read-only until "Change answer"
     const found = [...b.el.querySelectorAll(":scope > ul > li[data-opt], :scope > ol > li[data-opt]")];
     b.options = found.length ? found.map((el) => setupOption(b, el)) : null;
     const names = b.options
@@ -214,8 +216,23 @@
       d, h("button", { type: "button", class: "sr-" + d, onclick: () => decide(b, d) }, text),
     ]);
     const row = h("span", { class: "sr-ui sr-decide" }, ...b.buttons.map(([, btn]) => btn));
-    if (b.settled) row.append(h("span", { class: "sr-tag" }, "settled"));
+    const tag = b.settled ? (b.earlier.round ? "answered" : "already decided") : b.earlier.new ? "new" : null;
+    if (tag) b.task.before(h("span", { class: "sr-ui sr-tag sr-corner" + (tag === "new" ? " sr-new" : "") }, tag));
+    if (b.earlier.round) {
+      const { round, answer: said, note } = b.earlier;
+      b.el.append(h("div", { class: "sr-ui sr-earlier" },
+        h("span", { class: "sr-muted" }, `Your answer in round ${round}: `), said ? h("b", {}, said) : null, said && note ? ". " : null, note || null));
+    }
     b.el.append(row);
+    if (b.locked) {
+      b.el.classList.add("sr-locked");
+      const change = h("button", { type: "button", class: "sr-ui sr-link", onclick: () => {
+        b.locked = false;
+        b.el.classList.remove("sr-locked");
+        change.remove();
+      } }, b.earlier.round ? "Change answer" : "Answer anyway");
+      b.el.append(change);
+    }
     paintAnswer(b);
   }
   function setupOption(b, el) {
@@ -226,7 +243,7 @@
     if (el.dataset.proposed) radio.after(h("span", { class: "sr-ui sr-tag" }, "proposed"));
     // The whole line is the target. Keyboard selection reaches here too, as a click on the radio.
     el.addEventListener("click", (ev) => {
-      if (!ev.target.closest("a") && !String(getSelection())) choose(b, label);
+      if (!b.locked && !ev.target.closest("a") && !String(getSelection())) choose(b, label);
     });
     return { el, label, radio };
   }
@@ -356,6 +373,14 @@
     "request-changes": "changes requested",
     comment: "comments only",
   };
+  function roundCounts() {
+    const qs = [...blocks.values()].filter((b) => b.question);
+    if (!qs.length) return "";
+    const fresh = qs.filter((b) => !b.settled && b.earlier.new).length;
+    const open = qs.filter((b) => !b.settled).length - fresh;
+    const parts = [[fresh, "new"], [open, "still open"], [qs.length - fresh - open, "already decided"]];
+    return ` Questions: ${parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ")}.`;
+  }
   function stateBanner() {
     const hist = review.history || [];
     const last = hist[hist.length - 1];
@@ -375,7 +400,7 @@
       case "approved":
         return banner("sr-ok", `Round ${last.round} closed ${closed}: ${state.label}.${said} Nothing is waiting on you. A note you leave now opens round ${review.round}.`);
       case "re-review":
-        return banner("sr-warn", `Round ${review.round} is ready for your re-review. Round ${last.round}'s changes were applied ${closed}.${said}`);
+        return banner("sr-warn", `Round ${review.round} is ready for your re-review. Round ${last.round}'s changes were applied ${closed}.${said}${roundCounts()}`);
       case "commented":
         return banner("sr-info", `Round ${last.round} closed ${closed} with comments only, no decision yet.${said}`);
       case "closed":
@@ -432,6 +457,9 @@
         h("a", { href: "#", onclick: jump(b) }, cut(subject, 80)),
         said === null ? h("div", { class: "sr-noanswer" }, "No answer yet") : h("div", {}, cut(said, 200)))));
     if (!rows.length) list.append(h("li", { class: "sr-muted" }, "No notes yet."));
+    const hidden = [...blocks.values()].filter((b) => b.question && b.settled && !hasContent(itemOf(b))).length;
+    $("#sr-summary-more").hidden = !hidden;
+    $("#sr-summary-more").textContent = `Not listed: ${hidden} question${hidden === 1 ? "" : "s"} already decided.`;
   }
   function setupFinish() {
     const dlg = $("#sr-finish");

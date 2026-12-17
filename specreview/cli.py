@@ -48,7 +48,7 @@ def _check(rel):
         problems.insert(0, ("warning", "no # heading, so the page is titled with the file name"))
     if qs:
         settled = sum(q.settled for q in qs)
-        print(f"    {len(qs)} question{'s' if len(qs) != 1 else ''}" + (f", {settled} already settled" if settled else ""))
+        print(f"    {len(qs)} question{'s' if len(qs) != 1 else ''}" + (f", {settled} already decided" if settled else ""))
     for severity, text in problems:
         print(f"    {severity}: {text}")
     return sum(severity == "error" for severity, _ in problems)

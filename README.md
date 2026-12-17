@@ -121,8 +121,10 @@ To offer options, list them below it and mark the one you propose with `(x)`:
 - [x] **Q3: Time of day.** Run at 02:00.
 ```
 
-Q1 gets Agree, Disagree and Not sure. Q2 gets its two options, None of these and Not sure. Q3 is ticked, so it counts
-as settled and needs no answer.
+Q1 gets Agree, Disagree and Not sure. Q2 gets its two options, None of these and Not sure. Q3 is ticked, so it
+counts as already decided and needs no answer.
+
+In the next round, questions you answered before show that answer, and questions the agent has added are tagged "new".
 
 ## Settings
 

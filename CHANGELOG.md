@@ -13,17 +13,20 @@
   reviews are kept in git, closing a round commits the draft too.
 - **An agent skill**, `skills/spec-review`, which replaces the rule file. It fits in with how a project already works,
   and one line in the project sets how often it is used.
+- **Follow-up rounds show what changed.** Questions you answered before show that answer, and new ones are tagged. The
+  review history lists what you said in each round.
 - **`agent_name` setting.** The pages say "your agent" instead of assuming Claude.
 - `spec-review --version`, an example document, and the `enable-linger` step in the install guide.
 
 ### Changed
 - **Pages fill the window.** The text used to sit in a fixed 900 px column, with wide empty margins on large screens.
 - **Each question has its own card**, with the buttons below the text instead of in front of it.
-- **The Finish window lists every question**, including those with no answer yet.
+- **The Finish window lists every question that needs an answer**, including those without one yet. Its contents scroll
+  and its buttons stay in place.
 - **The index groups docs by project**, using the git repo's name. It used to group by the first two folders, which put
   everything under a path like `~/code/github/` together.
 - **A heading that is just "Questions" works**, and a question heading covers the smaller headings below it.
-- **A ticked question counts as settled** and no longer needs an answer.
+- **A ticked question is already decided.** It needs no answer and is locked, with a link to change it.
 - **A note counts as an answer** in the questions total.
 - **`archive` says `saved`** when reviews aren't kept in git. It used to say `not committed`, which read like a failure.
 

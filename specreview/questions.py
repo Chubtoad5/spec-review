@@ -182,5 +182,35 @@ def is_answered(item):
     return bool(item and (item.get("decision") or item.get("choice") or (item.get("note") or "").strip()))
 
 
+def answer_text(item, q=None):
+    """The answer as the page words it, without the note."""
+    if item.get("choice"):
+        return item["choice"]
+    if item.get("decision") == "disagree" and q and q.options:
+        return "None of these"
+    return {"agree": "Agree", "disagree": "Disagree", "unsure": "Not sure"}.get(item.get("decision"), "")
+
+
+def earlier(questions, history):
+    """{key: {"round", "answer", "note", "new"}} from the closed rounds, for questions with something to show.
+
+    "new" means the question wasn't in the doc when the last round was submitted. Rounds submitted before
+    that was recorded say nothing about it.
+    """
+    out = {}
+    asked = history[-1].get("asked") if history else None
+    for q in questions:
+        for h in reversed(history):
+            it = item_for(q, h.get("items") or {})[1]
+            if is_answered(it):
+                note = (it.get("note") or "").strip()
+                out[q.key] = {"round": h["round"], "answer": answer_text(it, q), "note": note, "new": False}
+                break
+        else:
+            if asked is not None and q.key not in asked:
+                out[q.key] = {"round": None, "answer": "", "note": "", "new": True}
+    return out
+
+
 def unanswered(questions, items):
     return [q for q in questions if not q.settled and not is_answered(item_for(q, items)[1])]

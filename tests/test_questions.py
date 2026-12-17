@@ -132,13 +132,38 @@ class Answers(unittest.TestCase):
         self.assertNotIn("Unanswered", cli.feedback_md(self.rel))
 
 
+class LaterRounds(unittest.TestCase):
+    def test_earlier_answers_and_new_questions(self):
+        rel = put("repo/q/rounds.md", DOC)
+        qs = render.parse_doc(rel)[2]
+        for n, fields in ((0, {"choice": "7 daily", "note": "for now"}), (1, {"decision": "disagree"})):
+            store.apply_op(rel, {"op": "item", "id": f"s~{n}", "fields": {"kind": "question", "key": qs[n].key, **fields}})
+        store.apply_op(rel, {"op": "submit"}, asked=[q.key for q in qs])
+        store.abs_for(rel).write_text(DOC.replace("### More", "- [ ] Q5 is new\n\n### More"), encoding="utf-8")
+        r = store.archive(rel, "applied")
+        self.assertNotIn("asked", r, "the next round records its own")
+        qs = render.parse_doc(rel)[2]
+        got = {q.text[:2]: questions.earlier(qs, r["history"]).get(q.key) for q in qs}
+        self.assertEqual(got["Q1"], {"round": 1, "answer": "7 daily", "note": "for now", "new": False})
+        self.assertEqual(got["Q2"]["answer"], "Disagree")
+        self.assertIsNone(got["Q4"], "asked before, never answered")
+        self.assertTrue(got["Q5"]["new"])
+        h = render.page(rel, render.render_doc(rel), r, "x")
+        self.assertIn("<div>7 daily: for now</div>", h)
+
+    def test_rounds_from_before_questions_were_recorded_mark_nothing_new(self):
+        qs = parse(DOC)[0]
+        self.assertEqual(questions.earlier(qs, [{"round": 1, "items": {}}]), {})
+        self.assertEqual(questions.earlier(qs, []), {})
+
+
 class Commands(unittest.TestCase):
     def test_check_exit_code(self):
         good = store.abs_for(put("repo/q/good.md", DOC))
         bad = store.abs_for(put("repo/q/bad.md", "## Questions\n\n- [ ] a\n  - (x) 1\n  - (x) 2\n"))
         code, out = run("check", str(good))
         self.assertEqual(code, 0)
-        self.assertIn("4 questions, 1 already settled", out)
+        self.assertIn("4 questions, 1 already decided", out)
         code, out = run("check", str(bad))
         self.assertEqual(code, 1)
         self.assertIn("no # heading", out)
