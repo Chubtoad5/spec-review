@@ -116,6 +116,8 @@ body.sr-index .sr-main, .sr-main.sr-md:not(article) { max-width: 1000px; margin:
 .sr-md [data-status="need answers"]::after { background: var(--todo-bg); color: var(--todo); }
 .sr-md :is(p, li, h4, h5, h6)[data-changed]:not([data-q], [data-opt]), .sr-md pre:has(> code[data-changed]) { background: var(--info-bg); box-shadow: -4px 0 0 var(--info-bg), -7px 0 0 var(--accent); }
 .sr-md li[data-changed]:not([data-q], [data-opt]) { box-shadow: inset 3px 0 0 var(--accent); padding-left: 10px; margin-left: -2px; } /* clear of the number */
+.sr-md li.task-list-item[data-changed]:not([data-q]) { margin-left: -1.9em; padding-left: 1.9em; } /* around the checkbox */
+.sr-md li.task-list-item[data-changed]:not([data-q]) > .sr-add { left: -32px; }
 .sr-md tr[data-changed] > td { background: var(--info-bg); }
 
 /* ---- review chrome ---- */
