@@ -32,11 +32,13 @@ CONFIG = DATA / "config.json"
 DEFAULT_PORT = 8770
 
 VERDICTS = ("approve", "approve-with-changes", "request-changes", "comment")
-DECISIONS = ("agree", "disagree")
+DECISIONS = ("agree", "disagree", "unsure")
 KINDS = ("block", "task", "question")
 ID_RE = re.compile(r"^[\w.~-]{1,200}$")
 MAX_NOTE = 20_000
 MAX_EXCERPT = 400
+DRAFTS = "drafts"  # in DATA: docs an agent writes for a project that has nowhere to put them
+DOC_DIRS = {"doc", "docs", "design", "plans", "specs", "notes", "adr", "adrs", "rfcs"}
 
 
 class StoreError(ValueError):
@@ -118,6 +120,11 @@ def base_url():
     return f"http://localhost:{cfg.get('port', DEFAULT_PORT)}"
 
 
+def agent_name():
+    """What the page calls whoever applies the feedback, e.g. "Claude"."""
+    return str(config().get("agent_name") or "").strip() or "your agent"
+
+
 def registry():
     return _read_json(REGISTRY, {})
 
@@ -147,6 +154,22 @@ def view_url(rel):
     from urllib.parse import quote
 
     return f"{base_url()}/view/{quote(rel)}"
+
+
+def project_of(rel):
+    """(name, root) of the project a doc belongs to: its git repo, else its nearest non-docs folder."""
+    p = abs_for(rel)
+    drafts = DATA / DRAFTS
+    if drafts in p.parents:
+        parts = p.relative_to(drafts).parts
+        return (parts[0], parts[0]) if len(parts) > 1 else (DRAFTS, DRAFTS)
+    folders = [d for d in p.parents if HOME in d.parents]
+    root = next((d for d in folders if (d / ".git").exists()), None)
+    if root is None:
+        root = next((d for d in folders if d.name.lower() not in DOC_DIRS), None)
+    if root is None:
+        return "home folder", ""
+    return root.name, root.relative_to(HOME).as_posix()
 
 
 # --- reviews -----------------------------------------------------------------------------
@@ -179,6 +202,7 @@ def _is_empty(item):
     return (
         not (item.get("note") or "").strip()
         and item.get("decision") is None
+        and not item.get("choice")
         and (checked is None or checked == item.get("md_checked"))
     )
 
@@ -203,6 +227,14 @@ def _clean_fields(fields):
         elif k == "decision":
             if v is not None and v not in DECISIONS:
                 raise StoreError(f"decision must be one of {DECISIONS} or null")
+            out[k] = v
+        elif k == "choice":
+            if v is not None and not isinstance(v, str):
+                raise StoreError("choice must be a string or null")
+            out[k] = v[:MAX_EXCERPT] if v else None
+        elif k == "key":
+            if not isinstance(v, str) or not ID_RE.match(v):
+                raise StoreError("bad question key")
             out[k] = v
         elif k == "order":
             if not isinstance(v, int) or isinstance(v, bool):
@@ -285,7 +317,7 @@ def archive(rel, message=""):
 
 
 def request(rel, note=""):
-    """Ask the owner for another look at a doc whose last round is closed (e.g. a material change
+    """Ask the reviewer for another look at a doc whose last round is closed (e.g. a material change
     after approval). Marks the open round as requested; it doesn't touch any feedback in it."""
     with locked():
         r = load_review(rel)
@@ -302,12 +334,14 @@ def _git(top, *args):
 def commit_round(rel, archived):
     """Commit one doc's review file (+ the registry) in the repo holding DATA. Returns a status line.
 
+    Keeping reviews in git is optional, so having no repo there is normal, not a failure.
+
     Only those paths are committed, so another doc's in-progress review or uncommitted code is never
     swept in. Local commits only; this never pushes.
     """
     top = _git(DATA, "rev-parse", "--show-toplevel")
     if top.returncode:
-        return "not committed: the data dir is not inside a git repo"
+        return "saved (review history in git is off)"
     top = top.stdout.strip()
     paths = [os.path.relpath(p, top) for p in (REGISTRY, review_path(rel)) if p.exists()]
     last = archived["history"][-1]
@@ -327,7 +361,7 @@ def counts(r):
     items = r["items"].values()
     return {
         "notes": sum(1 for i in items if (i.get("note") or "").strip()),
-        "decisions": sum(1 for i in items if i.get("decision")),
+        "decisions": sum(1 for i in items if i.get("decision") or i.get("choice")),
         "ticks": sum(
             1
             for i in items
@@ -356,7 +390,7 @@ def review_state(r):
 
     `archive` opens an empty round straight away, so the open round alone says nothing about a doc
     that was reviewed and closed. Returns {key, label, tone, waiting_on, round, detail}; waiting_on
-    is "you" (the owner), "claude" or None.
+    is "reviewer", "agent" or None.
     """
     hist = r.get("history") or []
     last = hist[-1] if hist else None
@@ -369,22 +403,21 @@ def review_state(r):
 
     if r.get("status") == "submitted":
         edited = " (edited since)" if r.get("edited_after_submit") else ""
-        return st("submitted", f"submitted: {verdict}{edited}", "info", "claude", rnd,
-                  "Claude applies it, then archives the round.")
+        return st("submitted", f"submitted: {verdict}{edited}", "info", "agent", rnd)
     if has_feedback(r):
-        return st("in-progress", "in progress", "warn", "you", rnd, "Notes saved; not submitted yet.")
+        return st("in-progress", "in progress", "warn", "reviewer", rnd, "Notes saved; not submitted yet.")
     if r.get("requested_at"):
-        return st("requested", "review requested", "warn", "you", rnd, r.get("request_note") or "")
+        return st("requested", "review requested", "warn", "reviewer", rnd, r.get("request_note") or "")
     if last is None:
-        return st("unreviewed", "awaiting review", "warn", "you", rnd, "Not reviewed yet.")
+        return st("unreviewed", "awaiting review", "warn", "reviewer", rnd, "Not reviewed yet.")
     v = last.get("verdict")
     done = f"Round {last['round']} applied: {last.get('message') or '(no message)'}"
     if v in ("approve", "approve-with-changes"):
         return st("approved", VERDICT_LABEL[v], "ok", None, last["round"], done)
     if v == "request-changes":
-        return st("re-review", "ready for re-review", "warn", "you", rnd, done)
+        return st("re-review", "ready for re-review", "warn", "reviewer", rnd, done)
     if v == "comment":
-        return st("commented", "commented, no decision", "warn", "you", last["round"], done)
+        return st("commented", "commented, no decision", "warn", "reviewer", last["round"], done)
     return st("closed", "closed", "muted", None, last["round"], done)
 
 

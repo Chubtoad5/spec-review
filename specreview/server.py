@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import render, store
+from . import __version__, render, store
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
 STATIC_FILES = {"app.css": "text/css; charset=utf-8", "app.js": "text/javascript; charset=utf-8"}
@@ -48,7 +48,7 @@ def host_allowed(host):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "spec-review/0.1"
+    server_version = f"spec-review/{__version__}"
 
     def log_message(self, fmt, *args):
         if not self.path.startswith(QUIET_PREFIXES):
@@ -111,7 +111,7 @@ class Handler(BaseHTTPRequestHandler):
                         404,
                         render.message_page(
                             "Not registered",
-                            f"<code>~/{want}</code> isn't registered for review. Ask Claude to run "
+                            f"<code>~/{want}</code> isn't registered for review. Ask {html.escape(render.agent())} to run "
                             f"<code>spec-review link ~/{want}</code>.",
                         ),
                     )
@@ -163,8 +163,7 @@ class Handler(BaseHTTPRequestHandler):
     def _index(self):
         groups = {}
         for rel, meta in sorted(store.registry().items()):
-            parts = rel.split("/")
-            project = "/".join(parts[:2]) if len(parts) > 2 else parts[0]
+            project = store.project_of(rel)
             r = store.load_review(rel)
             info = render.doc_info(rel)
             title = info["title"] or meta.get("title") or Path(rel).name
@@ -184,7 +183,9 @@ class Handler(BaseHTTPRequestHandler):
                     "when": (ts or meta.get("added"), what or "registered"),
                 }
             )
-        return render.index_page(sorted(groups.items()))
+        names = [name for name, _ in groups]
+        rows = [(root if names.count(name) > 1 else name, docs) for (name, root), docs in groups.items()]
+        return render.index_page(sorted(rows, key=lambda r: r[0].lower()))
 
 
 def serve(bind="127.0.0.1", port=store.DEFAULT_PORT):

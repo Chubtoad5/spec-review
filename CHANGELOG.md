@@ -1,5 +1,27 @@
 # Changelog — spec-review
 
+## v0.2.0 — unreleased — Answer options, an agent skill, and projects without specs
+
+### Added
+- **Questions can offer options.** List them under the question as `( )` and `(x)` items, where `(x)` is the proposed
+  answer. The page shows them as choices, with "None of these".
+- **"Not sure" button** on every question, which tells the agent to discuss it first.
+- **A warning about unanswered questions** before you submit. `feedback` lists them for the agent too.
+- **`spec-review check`** lists a doc's questions and any mistakes in them, such as items that would get no buttons.
+  `link` prints the same thing.
+- **An agent skill**, `skills/spec-review`, which replaces the rule file. It fits in with how a project already works,
+  and one line in the project sets how often it is used.
+- **`agent_name` setting.** The pages say "your agent" instead of assuming Claude.
+- `spec-review --version`, an example document, and the `enable-linger` step in the install guide.
+
+### Changed
+- **The index groups docs by project**, using the git repo's name. It used to group by the first two folders, which put
+  everything under a path like `~/code/github/` together.
+- **A heading that is just "Questions" works**, and a question heading covers the smaller headings below it.
+- **A ticked question counts as settled** and no longer needs an answer.
+- **A note counts as an answer** in the questions total.
+- **`archive` says `saved`** when reviews aren't kept in git. It used to say `not committed`, which read like a failure.
+
 ## v0.1.0 — unreleased — First shared version
 
 The tool had been in daily use on one machine since 2026-10-30. This version separates it from that

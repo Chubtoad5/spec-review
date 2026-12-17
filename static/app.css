@@ -143,6 +143,15 @@ tr.sr-block:hover > td:last-child > .sr-add { opacity: 1; }
 }
 .sr-decide .sr-agree[aria-pressed="true"] { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
 .sr-decide .sr-disagree[aria-pressed="true"] { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.sr-decide .sr-unsure[aria-pressed="true"] { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.sr-md li[data-q] { padding-left: 8px; }
+.sr-decide-below { display: flex; margin: 4px 0 8px; }
+.sr-tag { font-size: 12px; font-weight: 600; padding: 0 8px; margin-right: 8px; border-radius: 999px; background: var(--info-bg); color: var(--accent); }
+.sr-md li.sr-opt { list-style: none; margin-left: -1.2em; padding: 2px 8px; border-radius: 8px; cursor: pointer; }
+.sr-opt:hover { background: var(--code); }
+.sr-opt.sr-chosen { background: var(--ok-bg); }
+.sr-radio { margin: 0 8px 0 0; vertical-align: -1px; accent-color: var(--ok); cursor: pointer; }
+li.sr-unsure { box-shadow: inset 3px 0 0 var(--warn); }
 li.sr-agreed { box-shadow: inset 3px 0 0 var(--ok); }
 li.sr-disagreed { box-shadow: inset 3px 0 0 var(--bad); }
 .sr-detached { margin-top: 3em; }

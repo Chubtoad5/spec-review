@@ -11,7 +11,7 @@ from markdown_it import MarkdownIt
 from mdit_py_plugins.anchors import anchors_plugin
 from mdit_py_plugins.tasklists import tasklists_plugin
 
-from . import store
+from . import questions, store
 
 FM_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 SCHEME_RE = re.compile(r"^[a-z][a-z0-9+.-]*:", re.I)
@@ -55,10 +55,6 @@ def _md():
 
 
 MD = _md()
-
-
-def _inline_text(tok):
-    return "".join(c.content for c in (tok.children or []) if c.type in ("text", "code_inline"))
 
 
 def _rewrite_link(href, rel, registered):
@@ -134,15 +130,21 @@ def doc_info(rel):
     return {"title": title, "status": doc_status(fm, body), "missing": False}
 
 
-def render_doc(rel):
+def parse_doc(rel):
+    """(front matter, tokens, questions, problems) for a doc on disk."""
     text = store.abs_for(rel).read_text(encoding="utf-8", errors="replace")
     fm, body = split_front_matter(text)
     tokens = MD.parse(body)
+    return (fm, tokens, *questions.annotate(tokens))
+
+
+def render_doc(rel):
+    fm, tokens, _, _ = parse_doc(rel)
     registered = store.registry()
     toc, h1 = [], None
     for i, tok in enumerate(tokens):
         if tok.type == "heading_open":
-            label = _inline_text(tokens[i + 1])
+            label = questions.inline_text(tokens[i + 1])
             level = int(tok.tag[1])
             if level == 1 and h1 is None:
                 h1 = label
@@ -227,12 +229,18 @@ def badge(label, tone):
     return f'<span class="sr-badge sr-{e(tone)}">{e(label)}</span>'
 
 
+def agent(start=False):
+    """The agent's name, with a capital if it starts a sentence."""
+    name = store.agent_name()
+    return name[:1].upper() + name[1:] if start else name
+
+
 def counts_text(c):
     parts = []
-    for key, one in (("notes", "note"), ("decisions", "decision"), ("ticks", "tick")):
+    for key, one in (("notes", "note"), ("decisions", "answer"), ("ticks", "tick")):
         n = c[key]
         if n:
-            parts.append(f"{n} {one if n == 1 else key}")
+            parts.append(f"{n} {one}{'' if n == 1 else 's'}")
     return " · ".join(parts) or "verdict only"
 
 
@@ -262,7 +270,7 @@ def _history(review):
 
 def page(rel, doc, review, sha):
     data = {"path": rel, "sha": sha, "title": doc["title"], "review": review,
-            "state": store.review_state(review)}
+            "state": store.review_state(review), "agent": store.agent_name()}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -339,7 +347,7 @@ def _row(d):
 
 
 def _queue(rows):
-    waiting = {"you": [], "claude": []}
+    waiting = {"reviewer": [], "agent": []}
     for _, docs in rows:
         for d in docs:
             if d["state"]["waiting_on"] in waiting:
@@ -348,8 +356,8 @@ def _queue(rows):
         return '<p class="sr-queue-none">Nothing is waiting on anyone: every doc\'s last round is closed.</p>'
     out = []
     for who, head, empty in (
-        ("you", "Waiting on you", "Nothing to review."),
-        ("claude", "Waiting on Claude", "Nothing submitted and unapplied."),
+        ("reviewer", "Waiting on you", "Nothing to review."),
+        ("agent", f"Waiting on {agent()}", "Nothing submitted and unapplied."),
     ):
         items = "".join(
             f'<li><a href="/view/{quote(d["rel"])}">{e(d["title"])}</a> {badge(d["state"]["label"], d["state"]["tone"])}</li>'
@@ -368,7 +376,7 @@ def index_page(rows):
             f'<tbody>{"".join(_row(d) for d in docs)}</tbody></table></div>'
         )
     empty = (
-        "<p>No documents registered yet. Claude registers one with "
+        f"<p>No documents registered yet. {e(agent(True))} registers one with "
         "<code>spec-review link &lt;file.md&gt;</code>.</p>"
     )
     if body:
@@ -379,7 +387,7 @@ def index_page(rows):
 <title>Spec review</title><link rel="stylesheet" href="/static/app.css"></head>
 <body class="sr-index"><header class="sr-top"><a class="sr-home" href="/" title="Refresh">◧</a>
 <div class="sr-head"><div class="sr-head-title">Spec review</div>
-<div class="sr-head-path">Markdown specs and plans, rendered for review. Notes autosave; Claude reads them back.</div></div></header>
+<div class="sr-head-path">Markdown specs and plans, rendered for review. Notes save as you type; {e(agent())} reads them back.</div></div></header>
 <main class="sr-main sr-md">{"".join(body) or empty}</main></body></html>
 """
 

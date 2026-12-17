@@ -1,4 +1,4 @@
-"""Review state, doc status and the index page. Run: python3 -m unittest discover -s tests
+"""Review state, doc status and the index page. Run: python3 -m unittest (from the repo root)
 
 Uses a temp data dir and a temp $HOME, so the live registry and reviews are never touched.
 """
@@ -63,17 +63,17 @@ class ReviewState(unittest.TestCase):
 
     def test_new_doc_is_awaiting_review(self):
         st = self.state()
-        self.assertEqual((st["key"], st["waiting_on"]), ("unreviewed", "you"))
+        self.assertEqual((st["key"], st["waiting_on"]), ("unreviewed", "reviewer"))
 
     def test_notes_make_it_in_progress(self):
         note(self.rel)
         self.assertEqual(self.state()["key"], "in-progress")
 
-    def test_submitted_waits_on_claude(self):
+    def test_submitted_waits_on_the_agent(self):
         note(self.rel)
         submit(self.rel, "approve-with-changes")
         st = self.state()
-        self.assertEqual((st["key"], st["waiting_on"]), ("submitted", "claude"))
+        self.assertEqual((st["key"], st["waiting_on"]), ("submitted", "agent"))
 
     def test_archived_approval_stays_approved(self):
         """The bug: after archive the index said 'not started · round N+1'."""
@@ -93,19 +93,19 @@ class ReviewState(unittest.TestCase):
         submit(self.rel, "request-changes")
         store.archive(self.rel, "applied r1")
         st = self.state()
-        self.assertEqual((st["key"], st["waiting_on"], st["round"]), ("re-review", "you", 2))
+        self.assertEqual((st["key"], st["waiting_on"], st["round"]), ("re-review", "reviewer", 2))
 
     def test_comment_only_round_still_needs_a_decision(self):
         submit(self.rel, "comment")
         store.archive(self.rel, "noted")
-        self.assertEqual(self.state()["waiting_on"], "you")
+        self.assertEqual(self.state()["waiting_on"], "reviewer")
 
     def test_request_reopens_an_approved_doc(self):
         submit(self.rel, "approve")
         store.archive(self.rel, "approved as written")
         store.request(self.rel, "scope changed")
         st = self.state()
-        self.assertEqual((st["key"], st["waiting_on"], st["detail"]), ("requested", "you", "scope changed"))
+        self.assertEqual((st["key"], st["waiting_on"], st["detail"]), ("requested", "reviewer", "scope changed"))
         store.archive(self.rel, "re-approved")  # the next round starts clean, not requested
         self.assertNotEqual(self.state()["key"], "requested")
 

@@ -6,6 +6,7 @@
   const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
   const API = "/api/review/" + enc(D.path);
   let review = D.review;
+  const Agent = D.agent.charAt(0).toUpperCase() + D.agent.slice(1); // starts a sentence
   let state = D.state; // server-derived (store.review_state); refreshed by every save
   const blocks = new Map(); // id -> block
   const timers = new Map(); // id -> {t, fn}
@@ -87,6 +88,7 @@
         section: b.section,
         order: b.order,
         kind: b.question ? "question" : b.task ? "task" : "block",
+        ...(b.question ? { key: b.el.dataset.q } : {}),
       },
     });
   }
@@ -137,7 +139,8 @@
       el.after(row);
       b.noteWrap = row;
     } else if (el.tagName === "LI") {
-      const nested = el.querySelector(":scope > ul, :scope > ol");
+      // Below the options if the question has any, otherwise above nested items.
+      const nested = b.options ? null : el.querySelector(":scope > ul, :scope > ol");
       nested ? el.insertBefore(box, nested) : el.append(box);
       b.noteWrap = box;
     } else {
@@ -165,20 +168,59 @@
     ensureNote(b).focus();
   }
 
-  // ---- checkboxes + open-question decisions --------------------------------------------
-  function paintDecision(b) {
-    const d = itemOf(b).decision || null;
-    b.el.classList.toggle("sr-agreed", d === "agree");
-    b.el.classList.toggle("sr-disagreed", d === "disagree");
-    b.agreeBtn.setAttribute("aria-pressed", d === "agree");
-    b.disagreeBtn.setAttribute("aria-pressed", d === "disagree");
+  // ---- checkboxes + answers to open questions -------------------------------------------
+  // A question has one answer: a button (decision) or, if it lists options, one of those (choice).
+  const isAnswered = (it) => !!(it.decision || it.choice || (it.note || "").trim());
+  function paintAnswer(b) {
+    const { decision = null, choice = null } = itemOf(b);
+    b.el.classList.toggle("sr-agreed", decision === "agree" || !!choice);
+    b.el.classList.toggle("sr-disagreed", decision === "disagree");
+    b.el.classList.toggle("sr-unsure", decision === "unsure");
+    for (const [d, btn] of b.buttons) btn.setAttribute("aria-pressed", d === decision);
+    for (const o of b.options || []) {
+      o.radio.checked = o.label === choice;
+      o.el.classList.toggle("sr-chosen", o.radio.checked);
+    }
   }
-  function decide(b, d) {
-    const next = itemOf(b).decision === d ? null : d;
-    review.items[b.id] = { ...itemOf(b), decision: next };
-    paintDecision(b);
-    if (next === "disagree") openNote(b);
-    saveItem(b, { decision: next }).then(() => paintDecision(b));
+  function answer(b, fields) {
+    review.items[b.id] = { ...itemOf(b), ...fields };
+    paintAnswer(b);
+    if (fields.decision === "disagree" || fields.decision === "unsure") openNote(b);
+    saveItem(b, fields).then(() => paintAnswer(b));
+  }
+  const decide = (b, d) => answer(b, { decision: itemOf(b).decision === d ? null : d, choice: null });
+  const choose = (b, label) => answer(b, { choice: itemOf(b).choice === label ? null : label, decision: null });
+
+  function setupQuestion(b) {
+    b.task.hidden = true;
+    b.settled = b.task.hasAttribute("checked");
+    const found = [...b.el.querySelectorAll(":scope > ul > li[data-opt], :scope > ol > li[data-opt]")];
+    b.options = found.length ? found.map((el) => setupOption(b, el)) : null;
+    const names = b.options
+      ? [["disagree", "None of these"], ["unsure", "Not sure"]]
+      : [["agree", "Agree"], ["disagree", "Disagree"], ["unsure", "Not sure"]];
+    b.buttons = names.map(([d, text]) => [
+      d, h("button", { type: "button", class: "sr-" + d, onclick: () => decide(b, d) }, text),
+    ]);
+    const row = h("span", { class: "sr-ui sr-decide" }, ...b.buttons.map(([, btn]) => btn));
+    if (b.options) {
+      row.classList.add("sr-decide-below");
+      b.el.append(row);
+    } else b.task.after(row);
+    if (b.settled) b.task.after(h("span", { class: "sr-ui sr-tag" }, "settled"));
+    paintAnswer(b);
+  }
+  function setupOption(b, el) {
+    const label = el.dataset.opt;
+    const radio = h("input", { type: "radio", class: "sr-ui sr-radio", name: "opt-" + b.id, "aria-label": label });
+    el.classList.add("sr-opt");
+    el.prepend(radio);
+    if (el.dataset.proposed) radio.after(h("span", { class: "sr-ui sr-tag" }, "proposed"));
+    // The whole line is the target. Keyboard selection reaches here too, as a click on the radio.
+    el.addEventListener("click", (ev) => {
+      if (!ev.target.closest("a") && !String(getSelection())) choose(b, label);
+    });
+    return { el, label, radio };
   }
   function paintCheck(b) {
     b.el.classList.toggle("sr-changed", b.task.checked !== b.mdChecked);
@@ -200,11 +242,7 @@
     if (b.task) {
       b.mdChecked = b.task.hasAttribute("checked");
       if (b.question) {
-        b.task.hidden = true;
-        b.agreeBtn = h("button", { type: "button", class: "sr-agree", onclick: () => decide(b, "agree") }, "Agree");
-        b.disagreeBtn = h("button", { type: "button", class: "sr-disagree", onclick: () => decide(b, "disagree") }, "Disagree");
-        b.task.after(h("span", { class: "sr-ui sr-decide" }, b.agreeBtn, b.disagreeBtn));
-        paintDecision(b);
+        setupQuestion(b);
       } else {
         b.task.disabled = false;
         b.task.removeAttribute("disabled");
@@ -221,17 +259,17 @@
   }
 
   function indexBlocks() {
-    let section = "(top)", sec = "top", inQuestions = false;
+    let section = "(top)", sec = "top";
     const seen = {};
     docEl.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,tr,pre,blockquote").forEach((el) => {
       const tag = el.tagName;
       if (tag === "P" && el.closest("li, blockquote, td, th")) return;
       if (tag === "PRE" && el.closest("li, blockquote")) return;
+      if (el.closest("li[data-opt]")) return; // an option is part of its question
       if (tag === "TR" && el.parentElement.tagName === "THEAD") return;
       if (/^H\d$/.test(tag)) {
         section = el.textContent.replace(/\s+/g, " ").trim();
         sec = el.id || slug(section);
-        if (+tag[1] <= 3) inQuestions = /open question/i.test(section);
       }
       const text = ownText(el);
       if (!text) return;
@@ -242,18 +280,20 @@
         tag === "LI" && el.classList.contains("task-list-item")
           ? el.querySelector(":scope > input.task-list-item-checkbox, :scope > p > input.task-list-item-checkbox")
           : null;
-      const b = { el, id, section, sec, text, order: blocks.size, task, question: !!task && inQuestions };
+      const b = { el, id, section, sec, text, order: blocks.size, task, question: !!task && "q" in el.dataset };
       blocks.set(id, b);
       decorate(b);
     });
   }
 
   // ---- header counts, toc badges, detached notes, summary -------------------------------
+  const openQuestions = () => [...blocks.values()].filter((b) => b.question && !b.settled);
+  const unanswered = () => openQuestions().filter((b) => !isAnswered(itemOf(b)));
   function refresh() {
     const items = Object.entries(review.items);
     const notes = items.filter(([, it]) => (it.note || "").trim()).length;
-    const questions = [...blocks.values()].filter((b) => b.question);
-    const decided = questions.filter((b) => itemOf(b).decision).length;
+    const questions = openQuestions();
+    const decided = questions.filter((b) => isAnswered(itemOf(b))).length;
     const ticks = items.filter(([, it]) => it.checked != null && it.checked !== it.md_checked).length;
     const parts = [`${notes} note${notes === 1 ? "" : "s"}`];
     if (questions.length) parts.push(`${decided}/${questions.length} questions`);
@@ -273,6 +313,9 @@
     renderBanners();
   }
 
+  const answerText = (it) =>
+    it.choice ? `Chose “${it.choice}”` : { agree: "Agree", disagree: "Disagree", unsure: "Not sure" }[it.decision] || "";
+
   function renderDetached(orphans) {
     const box = $("#sr-detached");
     box.replaceChildren();
@@ -286,9 +329,9 @@
       box.append(
         h("div", { class: "sr-note sr-orphan" },
           h("div", { class: "sr-muted" }, (it.section || "") + " — “" + (it.excerpt || "").slice(0, 160) + "”"),
-          h("div", { class: "sr-orphan-text" }, it.note || (it.decision ? "Decision: " + it.decision : "Checkbox change")),
+          h("div", { class: "sr-orphan-text" }, [answerText(it), it.note].filter(Boolean).join(": ") || "Checkbox change"),
           h("button", { type: "button", class: "sr-link",
-            onclick: () => post({ op: "item", id, fields: { note: "", decision: null, checked: null } }) }, "Dismiss"))
+            onclick: () => post({ op: "item", id, fields: { note: "", decision: null, choice: null, checked: null } }) }, "Dismiss"))
       );
     }
   }
@@ -306,18 +349,18 @@
     const hist = review.history || [];
     const last = hist[hist.length - 1];
     const closed = last ? fmtTime(last.archived_at) : "";
-    const said = last && last.message ? ` Claude: “${last.message}”` : "";
+    const said = last && last.message ? ` ${Agent}: “${last.message}”` : "";
     switch (state.key) {
       case "submitted":
         return banner("sr-ok",
           `Review submitted ${fmtTime(review.submitted_at)}` +
-            (review.edited_after_submit ? ", edited since. Submit again to flag it." : ". Tell Claude it's in; it reads it with spec-review feedback."));
+            (review.edited_after_submit ? ", edited since. Submit again to flag it." : `. Now tell ${D.agent} it's in.`));
       case "in-progress":
         return last
           ? banner("sr-info", `Round ${review.round} is open. Round ${last.round} closed ${closed}: ${VERDICT[last.verdict] || "no verdict"}.`)
           : null;
       case "requested":
-        return banner("sr-warn", `Claude asked for another look (round ${review.round})` + (state.detail ? `: ${state.detail}` : "."));
+        return banner("sr-warn", `${Agent} asked for another look (round ${review.round})` + (state.detail ? `: ${state.detail}` : "."));
       case "approved":
         return banner("sr-ok", `Round ${last.round} closed ${closed}: ${state.label}.${said} Nothing is waiting on you. A note you leave now opens round ${review.round}.`);
       case "re-review":
@@ -337,7 +380,7 @@
     if (sb) el.append(sb);
     if (!localStorage.getItem("sr-tip-dismissed")) {
       el.append(banner("sr-tip",
-        "Hover any heading, paragraph, list item or table row and click ✎ to leave a note. Open questions have Agree / Disagree. Everything saves as you type; use Finish review when you're done. ",
+        "Hover any heading, paragraph, list item or table row and click ✎ to leave a note. Open questions have answer buttons. Everything saves as you type; use Finish review when you're done. ",
         h("button", { type: "button", class: "sr-link",
           onclick: () => { localStorage.setItem("sr-tip-dismissed", "1"); renderBanners(); } }, "Got it")));
     }
@@ -352,8 +395,8 @@
     if (!entries.length) list.append(h("li", { class: "sr-muted" }, "No notes yet."));
     for (const [id, it] of entries) {
       const subject = it.kind === "question" || it.kind === "task" ? " “" + (it.excerpt || "").slice(0, 60) + "…”" : "";
-      const what = it.decision
-        ? (it.decision === "agree" ? "Agree" : "Disagree") + subject + (it.note ? ": " + it.note : "")
+      const what = answerText(it)
+        ? answerText(it) + subject + (it.note ? ": " + it.note : "")
         : it.note
           ? it.note
           : (it.checked ? "Ticked" : "Unticked") + subject;
@@ -372,11 +415,13 @@
   function setupFinish() {
     const dlg = $("#sr-finish");
     const general = $("#sr-general");
+    let warned = false; // told about unanswered questions since the dialog opened
     $("#sr-finish-btn").addEventListener("click", () => {
       general.value = review.general || "";
       dlg.querySelectorAll('input[name="verdict"]').forEach((r) => (r.checked = r.value === review.verdict));
       $("#sr-submit").textContent = review.status === "submitted" ? "Submit again" : "Submit review";
       $("#sr-finish-status").textContent = "";
+      warned = false;
       buildSummary();
       dlg.showModal();
       grow(general);
@@ -396,6 +441,13 @@
         $("#sr-finish-status").textContent = "Pick a verdict first.";
         return;
       }
+      const left = unanswered().length;
+      if (left && !warned) {
+        warned = true;
+        $("#sr-finish-status").textContent = `${left} question${left === 1 ? " has" : "s have"} no answer yet.`;
+        $("#sr-submit").textContent = "Submit anyway";
+        return;
+      }
       post({ op: "submit" }).then(() => dlg.close());
     });
   }
@@ -408,7 +460,7 @@
       .then((j) => {
         if ((j.sha !== D.sha || j.round !== review.round) && !staleInfo) {
           staleInfo = banner("sr-warn",
-            j.round !== review.round ? "Claude applied this round and started a new one. " : "This file changed since you opened it. ",
+            j.round !== review.round ? `${Agent} applied this round and started a new one. ` : "This file changed since you opened it. ",
             h("button", { type: "button", class: "sr-btn sr-primary",
               onclick: () => { for (const k of [...timers.keys()]) flush(k); setTimeout(() => location.reload(), inflight ? 600 : 0); } },
               "Reload"),

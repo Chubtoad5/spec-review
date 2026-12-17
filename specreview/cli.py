@@ -1,7 +1,8 @@
-"""spec-review CLI — what Claude (or you) runs on the machine with the docs.
+"""spec-review CLI — what your coding agent (or you) runs on the machine with the docs.
 
   spec-review link FILE...        register docs for review, print their links (idempotent)
   spec-review link -r -m WHY FILE ask for another round on a doc whose last round is closed
+  spec-review check FILE...       list a doc's questions and anything wrong with them
   spec-review unlink FILE...      stop serving docs (review state is kept)
   spec-review list                every registered doc + review status
   spec-review pending             docs with unapplied feedback (submitted or in progress)
@@ -15,12 +16,12 @@ import json
 import sys
 import textwrap
 
-from . import render, store
+from . import __version__, questions, render, store
 
 VERDICT_TEXT = {
     "approve": "APPROVE — ship it as written",
     "approve-with-changes": "APPROVE WITH CHANGES — apply the notes, no re-review needed",
-    "request-changes": "REQUEST CHANGES — apply the notes, then the owner re-reviews",
+    "request-changes": "REQUEST CHANGES — apply the notes, then the reviewer looks again",
     "comment": "COMMENTS ONLY — no decision yet",
     None: "none given",
 }
@@ -39,6 +40,28 @@ def _status_line(r):
     return "IN PROGRESS (not submitted yet)" if store.has_feedback(r) else "no feedback yet"
 
 
+def _check(rel):
+    """Print what the page will show for a doc's questions. Returns the number of errors."""
+    _, _, qs, problems = render.parse_doc(rel)
+    if not _title(rel):
+        problems.insert(0, ("warning", "no # heading, so the page is titled with the file name"))
+    if qs:
+        settled = sum(q.settled for q in qs)
+        print(f"    {len(qs)} question{'s' if len(qs) != 1 else ''}" + (f", {settled} already settled" if settled else ""))
+    for severity, text in problems:
+        print(f"    {severity}: {text}")
+    return sum(severity == "error" for severity, _ in problems)
+
+
+def cmd_check(args):
+    errors = 0
+    for f in args.files:
+        rel = store.rel_for(f)
+        print(f"~/{rel}")
+        errors += _check(rel)
+    return 1 if errors else 0
+
+
 def cmd_link(args):
     for f in args.files:
         rel = store.rel_for(f)
@@ -46,6 +69,7 @@ def cmd_link(args):
         if args.request:
             store.request(rel, args.message or "")
         print(store.view_url(rel))
+        _check(rel)
         if args.request:
             print(f"    review requested (round {store.load_review(rel)['round']})")
 
@@ -83,7 +107,7 @@ def cmd_list(args, only_pending=False):
             print(f"    rounds: {trail}")
         if store.has_feedback(r):
             print(f"    open round {r['round']}: {_status_line(r)} · {c['notes']} notes, "
-                  f"{c['decisions']} decisions, {c['ticks']} checkbox changes · verdict {r.get('verdict') or '-'}")
+                  f"{c['decisions']} answers, {c['ticks']} checkbox changes · verdict {r.get('verdict') or '-'}")
         print(f"    {store.view_url(rel)}")
 
 
@@ -96,6 +120,25 @@ def _quote(text, width=100):
 
 def _indent(text):
     return "\n".join(("    " + line) if line.strip() else "" for line in text.strip().splitlines())
+
+
+def _answer(it, q):
+    """One line for how a question was answered. q is the question as it stands now, or None."""
+    if it.get("choice"):
+        if q and it["choice"] not in q.options:
+            how = "no longer an option in the doc"
+        elif q and q.proposed:
+            how = "the proposed option" if it["choice"] == q.proposed else f"not the proposed option, {q.proposed}"
+        else:
+            how = ""
+        return f"CHOSE: {it['choice']}" + (f" ({how})" if how else "")
+    if it.get("decision") == "unsure":
+        return "NOT SURE: discuss this before acting on it"
+    if it.get("decision") == "disagree":
+        return "NONE OF THE OPTIONS" if q and q.options else "DISAGREE"
+    if it.get("decision") == "agree":
+        return "AGREE with the draft"
+    return "Answered in a note"
 
 
 def feedback_md(rel):
@@ -120,19 +163,23 @@ def feedback_md(rel):
     if r.get("general", "").strip():
         out += ["", "## Overall feedback", "", r["general"].strip()]
 
-    questions = [(i, it) for i, it in items if it.get("kind") == "question"]
-    if questions:
-        out += ["", "## Open-question decisions", ""]
-        for iid, it in questions:
-            mark = {"agree": "AGREE with the draft", "disagree": "DISAGREE"}.get(
-                it.get("decision"), "no decision (note only)"
-            )
-            out.append(f"- **{mark}** — {it.get('section', '')}")
+    qs = render.parse_doc(rel)[2] if sha else []
+    by_item = {questions.item_for(q, r["items"])[0]: q for q in qs}
+    answers = [(i, it) for i, it in items if it.get("kind") == "question"]
+    if answers:
+        out += ["", "## Answers to open questions", ""]
+        for iid, it in answers:
+            out.append(f"- **{_answer(it, by_item.get(iid))}** — {it.get('section', '')}")
             out.append(_indent(_quote(it.get("excerpt", ""))))
             if (it.get("note") or "").strip():
-                out.append(_indent("Owner: " + it["note"].strip()))
+                out.append(_indent("Note: " + it["note"].strip()))
             if iid in stale:
                 out.append("    _(written against an older version)_")
+
+    skipped = questions.unanswered(qs, r["items"]) if store.has_feedback(r) else []
+    if skipped:
+        out += ["", "## Unanswered questions", ""]
+        out += [f"- {q.short}" for q in skipped]
 
     ticks = [
         (i, it)
@@ -194,13 +241,17 @@ def cmd_serve(args):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="spec-review", description=__doc__.split("\n\n")[0])
+    ap.add_argument("--version", action="version", version=f"spec-review {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("link", help="register docs, print links")
     p.add_argument("files", nargs="+")
     p.add_argument("-r", "--request", action="store_true",
-                   help="ask the owner for another round (e.g. a material change after approval)")
+                   help="ask the reviewer for another round (e.g. a material change after approval)")
     p.add_argument("-m", "--message", default="", help="with --request: what changed, shown on the page")
     p.set_defaults(fn=cmd_link)
+    p = sub.add_parser("check", help="check a doc's questions before linking it")
+    p.add_argument("files", nargs="+")
+    p.set_defaults(fn=cmd_check)
     p = sub.add_parser("unlink", help="stop serving docs")
     p.add_argument("files", nargs="+")
     p.set_defaults(fn=cmd_unlink)
@@ -223,8 +274,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_serve)
     args = ap.parse_args(argv)
     try:
-        args.fn(args)
+        return args.fn(args) or 0
     except store.StoreError as exc:
         print(f"spec-review: {exc}", file=sys.stderr)
         return 2
-    return 0
