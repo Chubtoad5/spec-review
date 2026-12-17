@@ -307,7 +307,7 @@ def page(rel, doc, review, sha):
     </fieldset>
     <label class="sr-general-l" for="sr-general">Overall feedback</label>
     <textarea id="sr-general" rows="5" placeholder="Anything that isn't tied to one paragraph…"></textarea>
-    <h3>Your notes</h3>
+    <h3>Your answers and notes</h3>
     <ol id="sr-summary" class="sr-summary"></ol>
     <div class="sr-dialog-foot">
       <span id="sr-finish-status"></span>

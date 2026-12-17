@@ -55,19 +55,28 @@
     el.textContent =
       state === "saving" ? "Saving…" : state === "error" ? "Not saved: " + (msg || "error") : "All changes saved";
   }
+  // What's on screen changes first (each caller updates `review`), then the edit is sent. Edits go out one at
+  // a time, and the server's copy is taken only once none are left, so a late reply can't undo a newer click.
+  let queue = Promise.resolve();
   function post(body) {
     inflight++;
     setSave("saving");
-    return fetch(API, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...body, md_sha: D.sha }),
-    })
+    refresh();
+    const sent = queue
+      .then(() =>
+        fetch(API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...body, md_sha: D.sha }),
+        }))
       .then((r) => (r.ok ? r.json() : r.text().then((t) => Promise.reject(new Error(t || r.status)))))
       .then((j) => {
-        review = j.review;
-        state = j.state || state;
         inflight--;
+        if (!inflight) {
+          review = j.review;
+          state = j.state || state;
+          for (const b of blocks.values()) if (b.question) paintAnswer(b);
+        }
         setSave(inflight ? "saving" : "saved");
         refresh();
         return j;
@@ -77,8 +86,11 @@
         setSave("error", err.message);
         throw err;
       });
+    queue = sent.catch(() => {});
+    return sent;
   }
   function saveItem(b, fields) {
+    review.items[b.id] = { ...itemOf(b), ...fields };
     return post({
       op: "item",
       id: b.id,
@@ -139,8 +151,8 @@
       el.after(row);
       b.noteWrap = row;
     } else if (el.tagName === "LI") {
-      // Below the options if the question has any, otherwise above nested items.
-      const nested = b.options ? null : el.querySelector(":scope > ul, :scope > ol");
+      // At the end of a question, below its buttons; otherwise above nested items.
+      const nested = b.question ? null : el.querySelector(":scope > ul, :scope > ol");
       nested ? el.insertBefore(box, nested) : el.append(box);
       b.noteWrap = box;
     } else {
@@ -183,10 +195,9 @@
     }
   }
   function answer(b, fields) {
-    review.items[b.id] = { ...itemOf(b), ...fields };
+    saveItem(b, fields);
     paintAnswer(b);
     if (fields.decision === "disagree" || fields.decision === "unsure") openNote(b);
-    saveItem(b, fields).then(() => paintAnswer(b));
   }
   const decide = (b, d) => answer(b, { decision: itemOf(b).decision === d ? null : d, choice: null });
   const choose = (b, label) => answer(b, { choice: itemOf(b).choice === label ? null : label, decision: null });
@@ -203,11 +214,8 @@
       d, h("button", { type: "button", class: "sr-" + d, onclick: () => decide(b, d) }, text),
     ]);
     const row = h("span", { class: "sr-ui sr-decide" }, ...b.buttons.map(([, btn]) => btn));
-    if (b.options) {
-      row.classList.add("sr-decide-below");
-      b.el.append(row);
-    } else b.task.after(row);
-    if (b.settled) b.task.after(h("span", { class: "sr-ui sr-tag" }, "settled"));
+    if (b.settled) row.append(h("span", { class: "sr-tag" }, "settled"));
+    b.el.append(row);
     paintAnswer(b);
   }
   function setupOption(b, el) {
@@ -290,11 +298,11 @@
   const openQuestions = () => [...blocks.values()].filter((b) => b.question && !b.settled);
   const unanswered = () => openQuestions().filter((b) => !isAnswered(itemOf(b)));
   function refresh() {
-    const items = Object.entries(review.items);
+    const items = Object.entries(review.items).filter(([, it]) => hasContent(it));
     const notes = items.filter(([, it]) => (it.note || "").trim()).length;
     const questions = openQuestions();
     const decided = questions.filter((b) => isAnswered(itemOf(b))).length;
-    const ticks = items.filter(([, it]) => it.checked != null && it.checked !== it.md_checked).length;
+    const ticks = items.filter(([, it]) => isTicked(it)).length;
     const parts = [`${notes} note${notes === 1 ? "" : "s"}`];
     if (questions.length) parts.push(`${decided}/${questions.length} questions`);
     if (ticks) parts.push(`${ticks} tick${ticks === 1 ? "" : "s"}`);
@@ -311,8 +319,11 @@
     });
     renderDetached(items.filter(([id]) => !blocks.has(id)));
     renderBanners();
+    if ($("#sr-finish").open) buildSummary();
   }
 
+  const isTicked = (it) => it.checked != null && it.checked !== it.md_checked;
+  const hasContent = (it) => isAnswered(it) || isTicked(it); // an undone answer can linger here until it's saved
   const answerText = (it) =>
     it.choice ? `Chose “${it.choice}”` : { agree: "Agree", disagree: "Disagree", unsure: "Not sure" }[it.decision] || "";
 
@@ -388,29 +399,39 @@
   }
 
   // ---- finish dialog --------------------------------------------------------------------
+  // Every question that needs an answer, answered or not, plus every other note and tick, in document order.
   function buildSummary() {
     const list = $("#sr-summary");
-    list.replaceChildren();
-    const entries = Object.entries(review.items).sort((a, b) => (a[1].order ?? 1e9) - (b[1].order ?? 1e9));
-    if (!entries.length) list.append(h("li", { class: "sr-muted" }, "No notes yet."));
-    for (const [id, it] of entries) {
-      const subject = it.kind === "question" || it.kind === "task" ? " “" + (it.excerpt || "").slice(0, 60) + "…”" : "";
-      const what = answerText(it)
-        ? answerText(it) + subject + (it.note ? ": " + it.note : "")
-        : it.note
-          ? it.note
-          : (it.checked ? "Ticked" : "Unticked") + subject;
-      const b = blocks.get(id);
-      list.append(
-        h("li", {},
-          h("a", { href: "#", onclick: (ev) => {
-            ev.preventDefault();
-            $("#sr-finish").close();
-            if (b) { b.el.scrollIntoView({ behavior: "smooth", block: "center" }); b.el.classList.add("sr-flash"); setTimeout(() => b.el.classList.remove("sr-flash"), 1400); }
-          } }, it.section || "(top)"),
-          " — ", what.length > 160 ? what.slice(0, 157) + "…" : what)
-      );
+    const rows = [];
+    for (const b of blocks.values()) {
+      const it = itemOf(b);
+      if (b.question) {
+        if (hasContent(it)) {
+          const picked = b.options && it.decision === "disagree" ? "None of these" : answerText(it);
+          rows.push([b, b.text, [picked, it.note].filter(Boolean).join(": ")]);
+        } else if (!b.settled) rows.push([b, b.text, null]);
+      } else if (hasContent(it)) {
+        const tick = isTicked(it) ? (it.checked ? "Ticked" : "Unticked") : "";
+        rows.push([b, b.task ? b.text : b.section, [tick, it.note].filter(Boolean).join(": ")]);
+      }
     }
+    for (const [id, it] of Object.entries(review.items))
+      if (!blocks.has(id) && hasContent(it))
+        rows.push([null, it.section || "Detached note", [answerText(it), it.note].filter(Boolean).join(": ") || "Checkbox change"]);
+    const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+    const jump = (b) => (ev) => {
+      ev.preventDefault();
+      $("#sr-finish").close();
+      (b ? b.el : $("#sr-detached")).scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!b) return;
+      b.el.classList.add("sr-flash");
+      setTimeout(() => b.el.classList.remove("sr-flash"), 1400);
+    };
+    list.replaceChildren(...rows.map(([b, subject, said]) =>
+      h("li", {},
+        h("a", { href: "#", onclick: jump(b) }, cut(subject, 80)),
+        said === null ? h("div", { class: "sr-noanswer" }, "No answer yet") : h("div", {}, cut(said, 200)))));
+    if (!rows.length) list.append(h("li", { class: "sr-muted" }, "No notes yet."));
   }
   function setupFinish() {
     const dlg = $("#sr-finish");
@@ -427,10 +448,14 @@
       grow(general);
     });
     dlg.querySelectorAll('input[name="verdict"]').forEach((r) =>
-      r.addEventListener("change", () => post({ op: "verdict", verdict: r.value }))
+      r.addEventListener("change", () => {
+        review.verdict = r.value;
+        post({ op: "verdict", verdict: r.value });
+      })
     );
     general.addEventListener("input", () => {
       grow(general);
+      review.general = general.value;
       debounce("__general", () => post({ op: "general", text: general.value }), 700);
     });
     general.addEventListener("blur", () => flush("__general"));

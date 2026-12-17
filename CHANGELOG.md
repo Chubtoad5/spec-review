@@ -17,12 +17,19 @@
 - `spec-review --version`, an example document, and the `enable-linger` step in the install guide.
 
 ### Changed
+- **Pages fill the window.** The text used to sit in a fixed 900 px column, with wide empty margins on large screens.
+- **Each question has its own card**, with the buttons below the text instead of in front of it.
+- **The Finish window lists every question**, including those with no answer yet.
 - **The index groups docs by project**, using the git repo's name. It used to group by the first two folders, which put
   everything under a path like `~/code/github/` together.
 - **A heading that is just "Questions" works**, and a question heading covers the smaller headings below it.
 - **A ticked question counts as settled** and no longer needs an answer.
 - **A note counts as an answer** in the questions total.
 - **`archive` says `saved`** when reviews aren't kept in git. It used to say `not committed`, which read like a failure.
+
+### Fixed
+- **A late reply from the server could undo a click.** Selecting an answer and quickly clearing it could leave it
+  showing as selected, although it was saved as cleared. Edits are now sent one at a time.
 
 ## v0.1.0 — unreleased — First shared version
 
