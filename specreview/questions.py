@@ -195,22 +195,16 @@ def answer_text(item, q=None):
     return {"agree": "Agree", "disagree": "Disagree", "unsure": "Not sure"}.get(item.get("decision"), "")
 
 
-def earlier(questions, history, seen):
-    """{key: {"round", "answer", "note", "new"}} from the closed rounds, for questions with something to show.
-
-    "new" means the question wasn't in the doc when the last round was submitted (seen is its snapshot, or None).
-    """
+def earlier(questions, history):
+    """{key: {"round", "answer", "note"}}: the latest answer from the closed rounds, for questions that have one."""
     out = {}
     for q in questions:
         for h in reversed(history):
             it = item_for(q, h.get("items") or {})[1]
             if is_answered(it):
                 note = (it.get("note") or "").strip()
-                out[q.key] = {"round": h["round"], "answer": answer_text(it, q), "note": note, "new": False}
+                out[q.key] = {"round": h["round"], "answer": answer_text(it, q), "note": note}
                 break
-        else:
-            if seen and q.key not in seen["questions"]:
-                out[q.key] = {"round": None, "answer": "", "note": "", "new": True}
     return out
 
 

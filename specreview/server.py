@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             op = json.loads(self.rfile.read(length))
             submitting = isinstance(op, dict) and op.get("op") == "submit"
-            seen = changes.snapshot(*render.parse_doc(rel)[1:3]) if submitting else None
+            seen = changes.snapshot(render.parse_doc(rel)[1]) if submitting else None
             review, item = store.apply_op(rel, op, (op or {}).get("md_sha", ""), seen)
         except (ValueError, store.StoreError) as exc:
             return self._json(400, {"error": str(exc)})

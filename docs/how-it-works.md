@@ -73,8 +73,7 @@ for …". It must be level 1, 2 or 3, and it covers the smaller headings below i
 - **One answer each.** Picking an option clears the button, and the other way round. A note alone also counts as an
   answer.
 - **A ticked question** (`- [x]`) is already decided. It isn't counted, and it is locked until you choose to change it.
-- **In a follow-up round**, a question you answered before shows that answer. A question is "new" if it wasn't in the
-  doc when you last submitted.
+- **In a follow-up round**, a question you answered before shows that answer.
 
 The server finds the questions and marks them in the HTML, so the page, `feedback` and `check` always agree on what
 counts as one.
@@ -88,7 +87,8 @@ the current doc with that record:
   contents list and on their headings.
 - Inside a changed section, the blocks that differ are highlighted. Text that only moved is not.
 
-The contents list also highlights any section with unanswered questions, with the number left to answer.
+Question and decision sections are never marked new or changed, because they change every round. While the doc is
+waiting on you, a section with unanswered questions says **need answers** instead.
 
 Only hashes are stored, so the page can't show the old wording. A renamed heading counts as a new section.
 

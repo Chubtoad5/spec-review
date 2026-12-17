@@ -6,8 +6,14 @@ can say that something changed but not what it said before.
 """
 
 import hashlib
+import re
+
+from .questions import HEAD_RE, inline_text
 
 MAX_LEVEL = 3  # smaller headings count as part of the section they're in
+# Review bookkeeping rather than content: questions, decisions and "Round 2". They change every round by design,
+# so marking them, or anything under them, would hide the changes that matter.
+RECORD_RE = re.compile(r"^[\d.)\s]*(decisions?\b|(review )?round \d+(\s+(questions|decisions)\b.*)?\s*$)", re.I)
 
 
 def _hash(text):
@@ -55,10 +61,25 @@ def _scan(tokens):
     return sections, blocks
 
 
-def snapshot(tokens, questions):
+def _record_sections(tokens):
+    """Ids of the question and decision sections, with the sections under them."""
+    out, inside = set(), 0
+    for i, tok in enumerate(tokens):
+        if tok.type != "heading_open" or int(tok.tag[1]) > MAX_LEVEL:
+            continue
+        level, label = int(tok.tag[1]), inline_text(tokens[i + 1]).strip()
+        if inside and level <= inside:
+            inside = 0
+        if not inside and level > 1 and (HEAD_RE.search(label) or RECORD_RE.search(label)):
+            inside = level
+        if inside:
+            out.add(tok.attrGet("id"))
+    return out
+
+
+def snapshot(tokens):
     sections, blocks = _scan(tokens)
     return {
-        "questions": [q.key for q in questions],
         "sections": {sid: _hash(" ".join(hashes)) for sid, (_, hashes) in sections.items()},
         "blocks": sorted({h for _, _, h in blocks}),
     }
@@ -70,12 +91,14 @@ def last_seen(history):
 
 
 def mark(tokens, seen):
-    """Tag new and changed sections and changed blocks. Returns {section id: "new" | "changed"}."""
+    """Tag new and changed sections of content, and changed blocks. Returns {section id: "new" | "changed"}."""
     if not seen:
         return {}
     sections, blocks = _scan(tokens)
-    status = {}
+    status, skip = {}, _record_sections(tokens)
     for sid, (heading, hashes) in sections.items():
+        if sid in skip:
+            continue
         if sid not in seen["sections"]:
             status[sid] = "new"
         elif _hash(" ".join(hashes)) != seen["sections"][sid]:

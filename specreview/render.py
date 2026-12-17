@@ -174,8 +174,7 @@ def render_doc(rel, seen=None):
     title = str(fm.get("title") or h1 or posixpath.basename(rel))
     if fm.get("spec") is not None and fm.get("title"):
         title = f"Spec {fm['spec']} — {fm['title']}"
-    return {"title": title, "front_matter": fm, "toc": toc, "html": out, "questions": qs,
-            "seen": seen, "changed": bool(status)}
+    return {"title": title, "front_matter": fm, "toc": toc, "html": out, "questions": qs, "changed": bool(status)}
 
 
 # --- page chrome -------------------------------------------------------------------------
@@ -294,7 +293,7 @@ def _history(review, qs):
 def page(rel, doc, review, sha):
     data = {"path": rel, "sha": sha, "title": doc["title"], "review": review,
             "state": store.review_state(review), "agent": store.agent_name(),
-            "earlier": questions.earlier(doc["questions"], review.get("history") or [], doc["seen"]),
+            "earlier": questions.earlier(doc["questions"], review.get("history") or []),
             "changed": doc["changed"]}
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

@@ -10,38 +10,44 @@ Lose no more than one day of photos if the server's disk fails.
 
 ## Approach
 
-1. Copy `/srv/photos` to the backup disk at 01:00 every night.
+1. Make a full copy of `/srv/photos` on the backup disk at 01:00 every night. Only write to a disk named
+   `PHOTO-BACKUP`.
 2. If the disk isn't in USB slot 2, look for it in the other USB slots. If it isn't in any of them, skip that night and
    count it as a failed backup.
-3. Send an email when a backup fails, and nothing when it works.
+3. Send an email when a backup fails, every night until one works. Send nothing when it works.
 4. Run a separate service, `photo-backup-prune`, every Sunday right after that night's backup succeeds. It deletes old
-   copies and keeps 14 daily and 8 weekly ones.
+   copies and keeps 7 daily and 4 weekly ones.
 5. Restore one random folder each month and compare it with the original.
 
 | What | Size today | Growth |
 |---|---|---|
 | Photos | 120 GB | 5 GB a month |
+| 11 full copies | 1.3 TB | 55 GB a month |
 | Backup disk | 2 TB | |
 
 ## Before we start
 
 - [x] Backup disk is plugged in (USB slot 2)
+- [ ] Backup disk is named `PHOTO-BACKUP`
 - [x] Backup tool is installed
 
-## Open questions, round 4
+## Open questions, round 5
 
-- [ ] **Q6: The copies won't fit.** Keeping 14 daily and 8 weekly copies means 22 full copies of 120 GB, about 2.6 TB.
-  The disk holds 2 TB. How do we make them fit?
-  - (x) Store only the files that changed since the last copy: 22 copies take little more than one
-  - ( ) Keep 7 daily and 4 weekly full copies: about 1.3 TB, but full again in about a year
-  - ( ) Buy a 4 TB disk: no change to the plan, but costs money
-- [ ] **Q7: Which disk is the right one?** The backup now looks in every USB slot, so it must not write to someone
-  else's disk.
-  - (x) Only use a disk named `PHOTO-BACKUP`: simple, and you name the disk once
-  - ( ) Only use this one disk, by its serial number: strictest, but a replacement disk needs a settings change
-- [ ] **Q8: Repeated failures.** If backups keep failing, send an email every night until one works.
+- [ ] **Q9: The disk fills up in about a year.** Send a warning email once less than 300 GB is free, about five months
+  before it's full.
+- [ ] **Q10: Who does the monthly restore test?**
+  - (x) The server does it, and sends an email if any file differs
+  - ( ) You do it by hand, and the server sends a reminder
+- [ ] **Q11: Fire and theft.** The backup disk sits next to the server, so this plan doesn't cover losing both. Say so
+  under Goal, and leave an off-site copy for later.
 
 ## Decisions
+
+### Round 4
+
+- **Q6: Making the copies fit.** Keep 7 daily and 4 weekly full copies. This replaces Q1.
+- **Q7: Finding the right disk.** Only use a disk named `PHOTO-BACKUP`.
+- **Q8: Repeated failures.** Send an email every night until a backup works.
 
 ### Round 3
 

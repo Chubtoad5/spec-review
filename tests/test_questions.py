@@ -133,29 +133,23 @@ class Answers(unittest.TestCase):
 
 
 class LaterRounds(unittest.TestCase):
-    def test_earlier_answers_and_new_questions(self):
+    def test_earlier_answers(self):
         rel = put("repo/q/rounds.md", DOC)
         qs = render.parse_doc(rel)[2]
         for n, fields in ((0, {"choice": "7 daily", "note": "for now"}), (1, {"decision": "disagree"})):
             store.apply_op(rel, {"op": "item", "id": f"s~{n}", "fields": {"kind": "question", "key": qs[n].key, **fields}})
-        store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(*render.parse_doc(rel)[1:3]))
+        store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(render.parse_doc(rel)[1]))
         store.abs_for(rel).write_text(DOC.replace("### More", "- [ ] Q5 is new\n\n### More"), encoding="utf-8")
         r = store.archive(rel, "applied")
         self.assertNotIn("seen", r, "the next round records its own")
-        seen = changes.last_seen(r["history"])
         qs = render.parse_doc(rel)[2]
-        got = {q.text[:2]: questions.earlier(qs, r["history"], seen).get(q.key) for q in qs}
-        self.assertEqual(got["Q1"], {"round": 1, "answer": "7 daily", "note": "for now", "new": False})
+        got = {q.text[:2]: questions.earlier(qs, r["history"]).get(q.key) for q in qs}
+        self.assertEqual(got["Q1"], {"round": 1, "answer": "7 daily", "note": "for now"})
         self.assertEqual(got["Q2"]["answer"], "Disagree")
         self.assertIsNone(got["Q4"], "asked before, never answered")
-        self.assertTrue(got["Q5"]["new"])
+        self.assertIsNone(got["Q5"])
         h = render.page(rel, render.render_doc(rel), r, "x")
         self.assertIn("<div>7 daily: for now</div>", h)
-
-    def test_rounds_from_before_questions_were_recorded_mark_nothing_new(self):
-        qs = parse(DOC)[0]
-        self.assertEqual(questions.earlier(qs, [{"round": 1, "items": {}}], None), {})
-        self.assertEqual(questions.earlier(qs, [], None), {})
 
 
 class Changes(unittest.TestCase):
@@ -163,7 +157,8 @@ class Changes(unittest.TestCase):
 
     def diff(self, new):
         fm = render.MD.parse(self.BASE)
-        seen = changes.snapshot(fm, questions.annotate(fm)[0])
+        questions.annotate(fm)
+        seen = changes.snapshot(fm)
         tokens = render.MD.parse(new)
         questions.annotate(tokens)
         status = changes.mark(tokens, seen)
@@ -192,18 +187,30 @@ class Changes(unittest.TestCase):
         self.assertEqual(status, {"a": "changed", "c": "changed"})
         self.assertNotIn("data-changed", h)
 
+    def test_questions_and_decisions_are_never_marked(self):
+        extra = ("\n## Open questions, round 2\n\n- [ ] q\n\n## Decisions\n\n- d\n\n### Round 1\n\n- e\n\n"
+                 "## Decisions (review round 3, 2026-01-01)\n\n- f\n\n## Round 1 questions (decided)\n\n- g\n")
+        status, h = self.diff(self.BASE + extra)
+        self.assertEqual(status, {})
+        self.assertNotIn("data-changed", h)
+        self.assertNotIn("data-status", h)
+
+    def test_content_that_mentions_a_decision_is_still_marked(self):
+        extra = "\n## Decisions\n\n- d\n\n## 7. Old runs (decided in R1)\n\nx\n\n## Round trips\n\ny\n"
+        self.assertEqual(sorted(self.diff(self.BASE + extra)[0].values()), ["new", "new"])
+
     def test_small_headings_count_towards_their_section(self):
         self.assertEqual(self.diff(self.BASE.replace("- y", "- y\n\n#### deep\n\nmore"))[0], {"a": "changed"})
 
     def test_every_kind_of_markdown_is_handled(self):
         text = "> quote\n>\n> - a\n>   - b\n\n1. x\n\n   para\n\n       indented\n\n***\n\nTitle\n===\n\n- [ ] a\n\n  b\n\n[l]: http://x\n"
         tokens = render.MD.parse(text)
-        self.assertEqual(changes.mark(tokens, changes.snapshot(tokens, [])), {})
+        self.assertEqual(changes.mark(tokens, changes.snapshot(tokens)), {})
 
     def test_only_the_latest_snapshot_is_kept(self):
         rel = put("repo/q/snap.md", DOC)
         for _ in range(2):
-            store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(*render.parse_doc(rel)[1:3]))
+            store.apply_op(rel, {"op": "submit"}, seen=changes.snapshot(render.parse_doc(rel)[1]))
             store.archive(rel, "x")
         r = store.archive(rel, "closed without a review")
         self.assertEqual(["seen" in h for h in r["history"]], [False, True, False])

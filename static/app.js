@@ -216,8 +216,8 @@
       d, h("button", { type: "button", class: "sr-" + d, onclick: () => decide(b, d) }, text),
     ]);
     const row = h("span", { class: "sr-ui sr-decide" }, ...b.buttons.map(([, btn]) => btn));
-    const tag = b.settled ? (b.earlier.round ? "answered" : "already decided") : b.earlier.new ? "new" : null;
-    if (tag) b.task.before(h("span", { class: "sr-ui sr-tag sr-corner" + (tag === "new" ? " sr-new" : "") }, tag));
+    const tag = b.settled ? (b.earlier.round ? "answered" : "already decided") : null;
+    if (tag) b.task.before(h("span", { class: "sr-ui sr-tag sr-corner" }, tag));
     if (b.earlier.round) {
       const { round, answer: said, note } = b.earlier;
       b.el.append(h("div", { class: "sr-ui sr-earlier" },
@@ -330,16 +330,19 @@
       const b = blocks.get(id);
       if (b) perSec[b.sec] = (perSec[b.sec] || 0) + 1;
     }
-    const todo = {};
-    for (const b of unanswered()) todo[b.sec] = (todo[b.sec] || 0) + 1;
+    // Only while the doc is waiting on the reviewer: an approved doc may keep old questions that nobody will answer.
+    const todo = new Set(state.waiting_on === "reviewer" ? unanswered().map((b) => b.sec) : []);
     document.querySelectorAll(".sr-toc a[data-sec]").forEach((a) => {
       const n = perSec[a.dataset.sec] || 0;
       a.nextElementSibling.textContent = n ? String(n) : "";
-      // The section that needs answers stands out until they're all given.
-      const li = a.parentElement, left = todo[a.dataset.sec] || 0;
-      li.classList.toggle("sr-toc-todo", left > 0);
-      li.querySelector(".sr-toc-todo-n")?.remove();
-      if (left) li.append(h("span", { class: "sr-toc-todo-n" }, `${left} question${left === 1 ? "" : "s"} to answer`));
+      const li = a.parentElement, left = todo.has(a.dataset.sec);
+      li.classList.toggle("sr-toc-todo", left);
+      li.querySelector(".sr-todo")?.remove();
+      if (left) li.append(h("span", { class: "sr-tag sr-todo" }, "need answers"));
+    });
+    docEl.querySelectorAll("h1, h2, h3").forEach((el) => {
+      if (todo.has(el.id)) el.dataset.status = "need answers";
+      else if (el.dataset.status === "need answers") delete el.dataset.status;
     });
     renderDetached(items.filter(([id]) => !blocks.has(id)));
     renderBanners();
@@ -381,13 +384,9 @@
     comment: "comments only",
   };
   function roundCounts() {
-    const marks = D.changed ? " New and changed parts are marked in the contents and in the text." : "";
-    const qs = [...blocks.values()].filter((b) => b.question);
-    if (!qs.length) return marks;
-    const fresh = qs.filter((b) => !b.settled && b.earlier.new).length;
-    const open = qs.filter((b) => !b.settled).length - fresh;
-    const parts = [[fresh, "new"], [open, "still open"], [qs.length - fresh - open, "already decided"]];
-    return ` Questions: ${parts.filter(([n]) => n).map(([n, what]) => `${n} ${what}`).join(", ")}.${marks}`;
+    const marks = D.changed ? " Changes to the text are marked." : "";
+    const n = openQuestions().length;
+    return (n ? ` ${n} question${n === 1 ? " needs an answer" : "s need answers"}.` : "") + marks;
   }
   function stateBanner() {
     const hist = review.history || [];
