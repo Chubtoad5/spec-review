@@ -1,0 +1,12 @@
+spec-review
+Copyright (C) 2026 Chubtoad5
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The install step downloads these third-party packages into vendor/. They are not
+included in this repository, and each has its own license:
+
+  markdown-it-py    MIT   https://github.com/executablebooks/markdown-it-py
+  mdit-py-plugins   MIT   https://github.com/executablebooks/mdit-py-plugins
+  mdurl             MIT   https://github.com/executablebooks/mdurl
+  PyYAML            MIT   https://github.com/yaml/pyyaml

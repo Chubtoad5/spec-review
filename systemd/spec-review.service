@@ -1,0 +1,18 @@
+[Unit]
+Description=spec-review: review pages for Markdown specs and plans (port 8770)
+After=network-online.target
+
+[Service]
+# Edit the path if you cloned somewhere else. There is no login: 0.0.0.0 lets everyone on your
+# network read registered docs and edit their reviews.
+ExecStart=%h/spec-review/bin/spec-review serve --bind 127.0.0.1 --port 8770
+Restart=on-failure
+RestartSec=3
+Environment=PYTHONDONTWRITEBYTECODE=1
+Nice=10
+CPUQuota=25%
+MemoryMax=192M
+TasksMax=64
+
+[Install]
+WantedBy=default.target
